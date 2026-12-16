@@ -4,31 +4,26 @@ import UniformTypeIdentifiers
 
 // MARK: - Liquid Glass helpers (real iOS 26 glass, material fallback before)
 
-let lime = Color(red: 0.78, green: 0.95, blue: 0.20)
+// Monochrome only: black, white, gray (adaptive to light/dark).
 
 struct GlassCard: ViewModifier {
-    var radius: CGFloat = 28
+    var radius: CGFloat = 20
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-        } else {
-            content
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 1))
-        }
+        content
+            .background(Color(UIColor.secondarySystemBackground),
+                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 extension View {
-    func glassCard(radius: CGFloat = 28) -> some View { modifier(GlassCard(radius: radius)) }
+    func glassCard(radius: CGFloat = 20) -> some View { modifier(GlassCard(radius: radius)) }
 }
 
 struct PrimaryButtonStyle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent).tint(lime).foregroundStyle(.black)
+            content.buttonStyle(.glassProminent).tint(.primary).foregroundStyle(Color(UIColor.systemBackground))
         } else {
-            content.buttonStyle(.borderedProminent).tint(lime).foregroundStyle(.black)
+            content.buttonStyle(.borderedProminent).tint(.primary).foregroundStyle(Color(UIColor.systemBackground))
         }
     }
 }
@@ -37,7 +32,17 @@ struct SecondaryButtonStyle: ViewModifier {
         if #available(iOS 26.0, *) {
             content.buttonStyle(.glass)
         } else {
-            content.buttonStyle(.bordered).tint(.black)
+            content.buttonStyle(.bordered).tint(.primary)
+        }
+    }
+}
+struct TabGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content.background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
         }
     }
 }
@@ -291,10 +296,7 @@ struct RootView: View {
     @State private var tab = 0
     var body: some View {
         ZStack {
-            VStack(spacing: 0) {
-                lime.frame(height: 300)
-                Color(white: 0.97)
-            }.ignoresSafeArea()
+            Color(UIColor.systemBackground).ignoresSafeArea()
             // hidden engine webview
             BridgeWebView(bridge: bridge).frame(width: 1, height: 1).opacity(0.01)
             Group {
@@ -313,9 +315,8 @@ struct RootView: View {
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.light)
         .sheet(isPresented: $bridge.showAuth) {
-            ZStack { Color.white.ignoresSafeArea(); AuthWebView(bridge: bridge) }
+            ZStack { Color(UIColor.systemBackground).ignoresSafeArea(); AuthWebView(bridge: bridge) }
                 .environment(\.layoutDirection, .rightToLeft)
                 .onDisappear { bridge.loadBridge() }
         }
@@ -343,18 +344,18 @@ struct RootView: View {
                         if tab == item.0 { Text(item.1).fontWeight(.semibold) }
                     }
                     .font(.subheadline)
-                    .foregroundStyle(tab == item.0 ? .black : .white)
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, tab == item.0 ? 16 : 12)
                     .padding(.vertical, 12)
-                    .background(tab == item.0 ? lime : Color.clear, in: Capsule())
+                    .background(tab == item.0 ? Color.primary.opacity(0.12) : Color.clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 if item.0 != 3 { Spacer(minLength: 0) }
             }
         }
         .padding(8)
-        .background(Color.black, in: Capsule())
-        .shadow(color: .black.opacity(0.25), radius: 24, y: 10)
+        .modifier(TabGlass())
+        .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
     }
 }
 
@@ -394,40 +395,23 @@ struct OptimizerView: View {
     }
 
     var creditsPill: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("رصيدك").font(.subheadline).foregroundStyle(.white.opacity(0.6))
-                Spacer()
-                if bridge.account.signedIn {
-                    Text(bridge.account.name).font(.subheadline).foregroundStyle(.white.opacity(0.8))
-                } else {
-                    Button("تسجيل الدخول") { bridge.showAuth = true }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(lime, in: Capsule())
-                }
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("رصيدك").font(.subheadline).foregroundStyle(.secondary)
+                Text(bridge.account.signedIn
+                     ? (bridge.account.credits < 0 ? "نقاط غير محدودة" : "\(bridge.account.credits) نقطة")
+                     : "غير مسجّل")
+                    .font(.title3.weight(.semibold))
             }
-            Text(bridge.account.signedIn
-                 ? (bridge.account.credits < 0 ? "∞" : "\(bridge.account.credits)")
-                 : "—")
-                .font(.system(size: 56, weight: .bold)).foregroundStyle(.white)
-            Text("نقطة · تتجدد كل اثنين").font(.footnote).foregroundStyle(.white.opacity(0.6))
-            ZStack {
-                Circle().trim(from: 0.5, to: 1.0)
-                    .stroke(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                Circle().trim(from: 0.5, to: 0.5 + 0.5 * min(1, Double(max(0, bridge.account.credits)) / 100.0))
-                    .stroke(lime, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                Text("4K · 120fps").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.3), lineWidth: 1))
-                    .offset(y: 26)
+            Spacer()
+            if bridge.account.signedIn {
+                Text("4K · 120fps").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            } else {
+                Button("تسجيل الدخول") { bridge.showAuth = true }.secondaryGlass()
             }
-            .frame(height: 92)
-            .padding(.top, 8)
         }
-        .padding(22)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-        .shadow(color: .black.opacity(0.25), radius: 24, y: 12)
+        .padding(18)
+        .glassCard()
     }
 
     var pickCard: some View {
@@ -459,7 +443,7 @@ struct OptimizerView: View {
                 stat("الكوديك", i.codec.isEmpty ? "—" : i.codec)
                 stat("المدة", fmtDur(i.duration))
             }
-            Divider().overlay(Color.black.opacity(0.10))
+            Divider()
             HStack(spacing: 0) {
                 stat("البتريت", i.bitrate > 0 ? String(format: "%.1f Mbps", i.bitrate / 1e6) : "—")
                 stat("عدد الفريمات", i.frames > 0 ? "\(i.frames)" : "—")
@@ -501,9 +485,8 @@ struct OptimizerView: View {
         } label: {
             Text(title).fontWeight(.semibold)
                 .frame(maxWidth: .infinity).padding(.vertical, 13)
-                .foregroundStyle(.black)
-                .background(method == m ? lime : Color.black.opacity(0.06), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.black.opacity(0.15), lineWidth: 1))
+                .foregroundStyle(method == m ? Color(UIColor.systemBackground) : .primary)
+                .background(method == m ? Color.primary : Color.primary.opacity(0.06), in: Capsule())
                 .opacity(enabled ? 1 : 0.35)
         }
         .buttonStyle(.plain)
@@ -519,7 +502,7 @@ struct OptimizerView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                .tint(.black)
+                .tint(.primary)
                 .padding(18)
                 .glassCard()
             }
@@ -533,7 +516,7 @@ struct OptimizerView: View {
                 Spacer()
                 Text("\(bridge.progressPct)%").fontWeight(.semibold)
             }
-            ProgressView(value: Double(bridge.progressPct), total: 100).tint(.black)
+            ProgressView(value: Double(bridge.progressPct), total: 100).tint(.primary)
         }
         .padding(18)
         .glassCard()
@@ -641,7 +624,7 @@ struct HomeView: View {
                             Spacer()
                             Button("حفظ") { shareItem = item }.secondaryGlass()
                         }
-                        .padding(16).glassCard(radius: 24)
+                        .padding(16).glassCard()
                     }
                 }
             }
@@ -684,14 +667,14 @@ struct GuideView: View {
                     HStack(alignment: .top, spacing: 14) {
                         Text("\(idx + 1)")
                             .font(.headline).frame(width: 34, height: 34)
-                            .background(lime, in: Circle()).foregroundStyle(.black)
+                            .background(Color.primary.opacity(0.08), in: Circle())
                         VStack(alignment: .leading, spacing: 4) {
                             Text(s.0).fontWeight(.semibold)
                             Text(s.1).font(.subheadline).foregroundStyle(.secondary)
                         }
                         Spacer()
                     }
-                    .padding(18).glassCard(radius: 24)
+                    .padding(18).glassCard()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("ليش لازم يكون فيه صوت؟").fontWeight(.semibold)
@@ -726,7 +709,7 @@ struct AccountView: View {
                             }
                             Spacer()
                         }
-                        Divider().overlay(Color.black.opacity(0.10))
+                        Divider()
                         HStack {
                             statBox("النقاط", bridge.account.credits < 0 ? "∞" : "\(bridge.account.credits)")
                             statBox("الخطة", bridge.account.plan.capitalized)
@@ -735,7 +718,7 @@ struct AccountView: View {
                         }
                     }
                     .padding(18).glassCard()
-                    Button(role: .destructive) { bridge.signOut() } label: {
+                    Button { bridge.signOut() } label: {
                         Text("تسجيل الخروج").fontWeight(.semibold)
                             .frame(maxWidth: .infinity).padding(.vertical, 10)
                     }.secondaryGlass()
