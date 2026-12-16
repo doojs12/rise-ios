@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#100a0d">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plans &amp; Credits — Rise</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rise">
+<meta property="og:title" content="Plans &amp; Credits — Rise">
+<meta property="og:description" content="Buy Rise credits for any amount, or get Plus and Premium for weekly or unlimited processing.">
+<meta property="og:url" content="https://risehd.pages.dev/shop.html">
+<meta property="og:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta name="description" content="Buy Rise credits for any amount, or get Plus and Premium for weekly or unlimited processing.">
+<script>document.documentElement.dataset.theme='dark'</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon-w.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rise">
+<link rel="icon" href="assets/favicon-w.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://db.onlinewebfonts.com/c/8cb707a9b8a73f8a7403336b861c3074?family=BubbledotICG-FinePos" rel="stylesheet">
+<link rel="stylesheet" href="assets/raise.css">
+<link rel="stylesheet" href="assets/dune.css">
+<script src="assets/config.js"></script>
+<script src="assets/backend.js"></script>
+<link rel="stylesheet" href="assets/glass.css"></head>
+<body>
+<script src="assets/app.js"></script>
+<main class="wrap">
+  <div class="page-head">
+    <span class="eyebrow"><b></b>Shop</span>
+    <h1>Shop</h1>
+    <p>Buy credits for any amount, or join Rise access — 100 credits every Monday, or unlimited processing.</p>
+  </div>
+
+  <div class="tabs" role="tablist" id="tabs">
+    <button class="on" data-tab="credits">Credits</button>
+    <button data-tab="plus">Plus</button>
+    <button data-tab="premium">Premium<em>3 DAYS FREE</em></button>
+  </div>
+
+  <!-- credits -->
+  <div class="shop" data-pane="credits">
+    <div class="card" style="padding:24px">
+      <h3 style="margin:0 0 4px">Buy permanent credits</h3>
+      <p class="muted" style="margin:0;font-size:14px">How much do you want to add? Credits never expire.</p>
+      <div class="presets" id="presets">
+        <button data-v="5">$5<small>50 credits</small></button><button data-v="10">$10<small>100 credits</small></button>
+        <button data-v="20" class="on">$20<small>200 credits</small></button><button data-v="50">$50<small>500 credits</small></button>
+      </div>
+      <label class="muted" style="font-size:13px">Or pick any whole-dollar amount · $5 – $100</label>
+      <div style="display:flex;gap:14px;align-items:center;margin-top:8px">
+        <input type="range" id="amt" min="5" max="100" step="1" value="20" aria-label="Amount in dollars">
+        <b id="amt-l" style="min-width:52px;text-align:right">$20</b>
+      </div>
+
+      <div class="card" style="padding:18px;margin-top:20px;background:var(--bg-2);box-shadow:none">
+        <b>What will a video cost?</b>
+        <p class="muted" style="font-size:13px;margin:2px 0 12px">Automatic cost equation: resolution + frame rate.</p>
+        <div class="grid" style="grid-template-columns:1fr 1fr">
+          <div><small class="dim">Resolution</small><div class="seg" id="est-r"><button data-v="2">720p</button><button data-v="3" class="on">1080p</button><button data-v="5">1440p</button><button data-v="8">4K</button></div></div>
+          <div><small class="dim">Frame rate</small><div class="seg" id="est-f"><button data-v="1">30</button><button data-v="3" class="on">60</button><button data-v="8">120</button></div></div>
+        </div>
+        <p style="margin:14px 0 0"><b id="est" class="grad-text" style="font-size:22px">6 credits</b> <span class="muted">per video · <span id="est-n">33</span> videos with this pack</span></p>
+      </div>
+    </div>
+    <div class="card" style="padding:24px">
+      <h3 style="margin:0 0 10px">Summary</h3>
+      <div class="sum-row"><span class="muted">Credits</span><b id="s-c">200</b></div>
+      <div class="sum-row"><span class="muted">Rate</span><span id="s-r">10 per $1</span></div>
+      <div class="sum-row"><span>Total</span><span id="s-t">$20.00</span></div>
+      <label class="check"><input type="checkbox" class="agree"><span>I agree to the <a href="terms.html">Terms of Service</a> and <a href="refund.html">Refund Policy</a>. Digital credits are delivered immediately and are non-refundable except where required by law.</span></label>
+      <button class="btn btn-accent btn-block" id="buy">Buy 200 credits · $20.00</button>
+      <p class="dim" style="font-size:12px;margin:12px 0 0">One-time payment. Credits never expire and nothing recurs.</p>
+    </div>
+  </div>
+
+  <!-- subscriptions -->
+  <div class="shop" data-pane="plus" hidden></div>
+  <div class="shop" data-pane="premium" hidden></div>
+
+  <section style="padding-top:80px" class="center">
+    <span class="eyebrow">Rise access</span>
+    <h2 class="h-sec">Choose how you use Rise</h2>
+    <p class="lead">Every plan processes up to <b>4K, 120 FPS and 1 GB</b>. The difference is how often you can use it.</p>
+    <div data-plans style="text-align:start"></div>
+  </section>
+</main>
+<script src="assets/shop.js" defer></script>
+<script src="assets/app-bridge.js"></script></body>
+</html>

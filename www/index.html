@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Rise</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;color:#fff;background:#04060f}
+.bg{position:fixed;inset:-20%;background:radial-gradient(45% 35% at 15% 10%,rgba(255,255,255,.5),transparent 70%),radial-gradient(40% 32% at 85% 18%,rgba(200,200,200,.35),transparent 70%),radial-gradient(50% 40% at 50% 95%,rgba(120,120,120,.4),transparent 70%),linear-gradient(160deg,#000,#1a1a1a 55%,#050505);animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(3%,2%,0) scale(1.06) rotate(2deg)}}
+.glass{background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,.07) 45%,rgba(255,255,255,.14));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.12),0 18px 45px rgba(0,0,0,.35)}
+header{position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:14px;left:14px;z-index:5;border-radius:28px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:24px;font-weight:800}.logo span{color:#7dd3fc}.sub{font-size:12px;opacity:.85}
+.pill{border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700}
+main{position:fixed;inset:0;padding:calc(env(safe-area-inset-top) + 92px) 10px calc(env(safe-area-inset-bottom) + 104px)}
+.screen{display:none;height:100%;border-radius:34px;overflow:hidden}.screen.on{display:block}
+iframe{width:100%;height:100%;border:0;background:rgba(4,8,20,.35)}
+nav{position:fixed;right:16px;left:16px;bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:5;border-radius:999px;padding:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+nav button{appearance:none;border:0;background:transparent;color:#fff;border-radius:999px;padding:10px 2px;font:inherit;font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;transition:all .35s cubic-bezier(.2,.9,.25,1.2)}
+nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{background:linear-gradient(135deg,rgba(255,255,255,.42),rgba(255,255,255,.16));box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 22px rgba(0,0,0,.25);transform:translateY(-2px) scale(1.03)}
+</style></head><body>
+<div class="bg"></div>
+<header class="glass"><div><div class="logo">Rise<span>.</span></div><div class="sub">ارفع بجودتك الأصلية</div></div><div class="pill glass">4K · 120fps</div></header>
+<main>
+<section class="screen glass" data-s="home"><iframe title="الرئيسية" src="home.html"></iframe></section>
+<section class="screen glass on" data-s="opt"><iframe title="المحسّن" src="optimizer.html"></iframe></section>
+<section class="screen glass" data-s="guide"><iframe title="الدليل" src="guide.html"></iframe></section>
+<section class="screen glass" data-s="account"><iframe title="حسابي" src="shop.html"></iframe></section>
+</main>
+<nav class="glass" aria-label="التنقل">
+<button data-t="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10H3z"/></svg>الرئيسية</button>
+<button data-t="opt" class="on"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>المحسّن</button>
+<button data-t="guide"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 8h6M9 12h6"/></svg>الدليل</button>
+<button data-t="account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>حسابي</button>
+</nav>
+<script src="assets/app-bridge.js"></script>
+<script>
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.dataset.s===b.dataset.t));});
+</script></body></html>

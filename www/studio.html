@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#100a0d">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prism Studio — Rise</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rise">
+<meta property="og:title" content="Prism Studio — Rise">
+<meta property="og:description" content="Make the picture itself better on your own device: colour looks, detail, noise cleaning, motion blur and upscaling up to 4K, saved at top quality and ready for TikTok.">
+<meta property="og:url" content="https://risehd.pages.dev/studio.html">
+<meta property="og:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta name="description" content="Make the picture itself better on your own device: colour looks, detail, noise cleaning, motion blur and upscaling up to 4K, saved at top quality and ready for TikTok.">
+<script>document.documentElement.dataset.theme='dark'</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon-w.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rise">
+<link rel="icon" href="assets/favicon-w.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://db.onlinewebfonts.com/c/8cb707a9b8a73f8a7403336b861c3074?family=BubbledotICG-FinePos" rel="stylesheet">
+<link rel="stylesheet" href="assets/raise.css">
+<link rel="stylesheet" href="assets/dune.css">
+<script src="assets/config.js"></script>
+<script src="assets/backend.js"></script>
+<link rel="stylesheet" href="assets/glass.css"></head>
+<body>
+<script src="assets/app.js"></script>
+<main class="wrap sx-page">
+  <div class="page-head">
+    <span class="eyebrow"><b></b>Studio</span>
+    <h1><span translate="no">Prism Studio</span></h1>
+    <p>Make the picture itself better — colour, detail, a cleaner and smoother image, up to 4K. Prepared on your device, saved at top quality, ready for TikTok.</p>
+    <span class="sx-beta">In testing — still being improved, so results may change.</span>
+  </div>
+
+  <div class="sx">
+    <section class="card sx-stage">
+      <label class="drop op-drop sx-drop" id="drop" tabindex="0">
+        <input type="file" id="file" accept="video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
+        <span class="op-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+        <b class="op-title">Drop a video to open it in Studio</b>
+        <span class="op-sub">MP4 or MOV · up to <span id="maxsize">1 GB</span> · nothing is uploaded</span>
+        <span class="btn btn-white op-pick">Choose a video</span>
+      </label>
+      <div class="sx-work" id="work" hidden>
+        <div class="sx-file"><b id="fname" dir="ltr"></b><span id="fmeta" dir="ltr"></span><button type="button" class="btn btn-ghost btn-sm" id="clear">Change video</button></div>
+        <div class="st-view sx-view" id="st-view">
+          <canvas id="st-before"></canvas><canvas id="st-after"></canvas>
+          <span class="st-tag st-b">Before</span><span class="st-tag st-a">After</span><i class="st-line"></i>
+          <input type="range" id="st-split" min="0" max="100" value="50" aria-label="Compare before and after">
+          <span class="st-wait" id="st-wait">Loading preview…</span>
+        </div>
+        <label class="sx-scrub"><span>Preview point</span><input type="range" id="sx-at" min="2" max="98" value="40" aria-label="Preview point in the video"></label>
+        <p class="st-off" id="st-off" hidden></p>
+      </div>
+    </section>
+
+    <aside class="card sx-panel" id="panel">
+      <div class="sx-group">
+        <div class="sx-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/></svg><b>Look</b></div>
+        <div class="sx-looks" id="st-look">
+          <button data-look="natural" class="on"><i class="sw-natural"></i><span>Natural</span></button>
+          <button data-look="vivid"><i class="sw-vivid"></i><span>Vivid</span></button>
+          <button data-look="cinema"><i class="sw-cinema"></i><span>Cinema</span></button>
+          <button data-look="warm"><i class="sw-warm"></i><span>Warm</span></button>
+        </div>
+        <label class="st-sl"><span>Colour<b id="st-color-v"></b></span><input type="range" id="st-color" min="0" max="100"></label>
+      </div>
+      <div class="sx-group">
+        <div class="sx-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/></svg><b>Picture</b></div>
+        <label class="st-sl"><span>Detail<b id="st-detail-v"></b></span><input type="range" id="st-detail" min="0" max="100"></label>
+        <label class="st-sl"><span>Clean noise<b id="st-denoise-v"></b></span><input type="range" id="st-denoise" min="0" max="100"></label>
+        <label class="st-sl"><span>Motion blur<b id="st-blur-v"></b></span><input type="range" id="st-blur" min="0" max="100"></label>
+      </div>
+      <div class="sx-group">
+        <div class="sx-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg><b>Resolution</b></div>
+        <div class="seg sx-size" id="st-size"><button data-size="0" class="on">Original</button><button data-size="1080">1080p</button><button data-size="1440">1440p</button><button data-size="2160">4K</button></div>
+        <small class="sx-hint" id="size-note"></small>
+      </div>
+      <div class="sx-group">
+        <label class="op-row sx-prism"><span class="op-row-t"><b translate="no">Prism 3.5</b><em>TikTok</em><small>Marks the file so TikTok keeps it as Studio made it. Turn off for Instagram or YouTube.</small></span><input type="checkbox" id="st-prism" checked><span class="sw" aria-hidden="true"></span></label>
+      </div>
+      <div class="sx-go">
+        <button class="btn btn-accent btn-block" id="go" disabled>Render video</button>
+        <div class="sx-run" id="run" hidden><div class="sx-run-t"><span id="step">Starting…</span><b id="pct">0%</b></div><div class="meter"><i id="bar"></i></div></div>
+        <div class="sx-done" id="done" hidden>
+          <button type="button" class="btn btn-accent btn-block" id="share" hidden>Share / Save</button>
+          <a class="btn btn-white btn-block" id="dl">Download</a>
+          <a class="btn btn-tt btn-block" id="to-tt" href="https://www.tiktok.com/tiktokstudio/upload?from=upload" target="_blank" rel="noopener" hidden>Upload from TikTok Studio</a>
+          <small id="done-steps" hidden>Save the file first, then upload it from TikTok Studio — Studio is made for computers, so on a phone turn on Desktop site in your browser. Never upload from the TikTok app: it re-compresses the video.</small>
+          <small id="done-note"></small>
+        </div>
+        <div class="sx-foot"><button type="button" class="btn btn-ghost btn-sm" id="st-reset">Reset</button><small id="cost-note">Same frame rate and sound · every frame kept · if the result doesn't check out, nothing is charged.</small></div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="dn-sec sx-next">
+    <div class="sx-next-head">
+      <h2 class="h-sec">Coming to Studio</h2>
+      <p>The heavy tools run on graphics servers, not on a phone. They are being prepared.</p>
+    </div>
+    <ul class="sx-soon">
+      <li><b>AI upscale</b><span>Draws real new detail when it enlarges — sharper than any scaler.</span><em>Soon</em></li>
+      <li><b>Frame generation</b><span>Creates the frames in between: a 30 fps clip plays like 60 or 120.</span><em>Soon</em></li>
+      <li><b>True motion blur</b><span>Blends many generated frames for the real film-camera blur.</span><em>Soon</em></li>
+      <li><b>Stabilise</b><span>Takes the shake out of handheld clips.</span><em>Soon</em></li>
+      <li><b>Pro encoder</b><span>Two-pass x264 and x265 with tuned presets, for the cleanest file at every size.</span><em>Soon</em></li>
+    </ul>
+  </section>
+</main>
+<script src="assets/vendor/mp4-muxer.min.js" defer></script>
+<script src="assets/studio.js" defer></script>
+<script src="assets/convert.js" defer></script>
+<script src="assets/engine.js" defer></script>
+<script src="assets/studio-page.js" defer></script>
+<script src="assets/app-bridge.js"></script></body>
+</html>

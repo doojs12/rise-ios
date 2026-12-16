@@ -1,0 +1,212 @@
+/* Rise — "Built for lossless uploads": three glass metric cards (from the user's prompt), set on the home page in place
+   of the old activity panel. The cards are rigid 429×554 units: everything inside is sized in --u (1px at 429px wide),
+   so a card only ever scales; it never re-lays itself out. The entrance runs once, when the section comes into view. */
+.rp { --card-count: 3; --gap: clamp(8px, 1.5vw, 23px); --content-max: calc(3 * 429px + 2 * var(--gap)); }
+.rp .masthead, .rp .cards { width: min(100%, var(--content-max)); margin-inline: auto; }
+
+/* masthead: the two-line headline on one side, the paragraph on the other */
+.rp .masthead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, clamp(260px, 32vw, 483px)); gap: clamp(16px, 3vw, 40px); align-items: start; text-align: start; }
+.rp .headline { margin: 0; max-width: 100%; color: #fff; font: 400 clamp(26px, 3.1vw, 47px)/1.223 var(--font); letter-spacing: .015em; }
+.rp .headline__line { display: flex; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
+.rp .dot-word { display: inline-block; flex: 0 0 auto; margin-inline-start: .32em; color: #e98aa6; font-family: "BubbledotICG-FinePos", "Geist Pixel Circle", monospace; letter-spacing: -.02em; }
+html[lang=ar] .rp .headline { font-family: "IBM Plex Sans Arabic", sans-serif; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+html[lang=ar] .rp .dot-word { font-family: "Noto Kufi Arabic", sans-serif; font-weight: 800; -webkit-mask-image: radial-gradient(circle, #000 58%, transparent 64%); mask-image: radial-gradient(circle, #000 58%, transparent 64%); -webkit-mask-size: .08em .08em; mask-size: .08em .08em; }
+.rp .intro { margin: .34em 0 0; color: #cfc8cc; font-size: clamp(14px, 1.36vw, 20.6px); line-height: 1.62; letter-spacing: -.017em; }
+html[lang=ar] .rp .intro { letter-spacing: 0; line-height: 1.85; }
+
+/* the row of cards */
+.rp .cards { display: flex; justify-content: space-between; align-items: center; gap: var(--gap); margin-top: clamp(28px, 5vw, 64px); container-type: inline-size; }
+.rp .card {
+  --card-w: min((100cqw - 2 * var(--gap)) / 3, 429px);
+  container-type: inline-size; position: relative; flex: 0 0 auto; overflow: hidden; isolation: isolate;
+  width: var(--card-w); aspect-ratio: 429 / 554; border: 1px solid rgba(255, 255, 255, .36) !important; border-radius: calc(var(--card-w) * 17 / 429) !important;
+  color: #fff; padding: 0 !important; --u: calc(100cqw / 429);
+  box-shadow: 0 2px 4px rgba(50, 28, 39, .30), inset 0 1px 0 rgba(255, 255, 255, .24) !important;
+}
+.rp .card__media { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.rp .card::before { content: ""; position: absolute; inset: 0; z-index: 1; mix-blend-mode: screen; pointer-events: none;
+  background: linear-gradient(102deg, rgba(255,255,255,.10), transparent 28%, rgba(255,255,255,.08) 62%, transparent 88%), radial-gradient(ellipse 85% 34% at 54% 7%, rgba(255,255,255,.24), transparent 72%); }
+.rp .card__grain { position: absolute; z-index: 2; inset: -8%; width: 116%; height: 116%; opacity: .46; mix-blend-mode: soft-light; pointer-events: none; }
+
+/* card 1 — speed */
+.rp .card--speed { background:
+  radial-gradient(ellipse 34% 24% at 50% 2%, rgba(255,220,211,.10) 0%, transparent 76%),
+  radial-gradient(ellipse 44% 34% at 106% 20%, rgba(255,222,211,.10) 0%, transparent 74%),
+  radial-gradient(ellipse 40% 27% at 50% 82%, rgba(255,214,208,.08) 0%, transparent 74%),
+  radial-gradient(ellipse 43% 31% at -7% 61%, rgba(127,31,53,.06) 0%, transparent 74%),
+  radial-gradient(ellipse 47% 34% at 107% 82%, rgba(119,29,49,.07) 0%, transparent 74%),
+  linear-gradient(180deg, rgba(255,246,241,.43) 0%, rgba(255,237,235,.19) 9%, transparent 22%),
+  radial-gradient(ellipse 44% 34% at 50% 111%, rgba(55,0,20,.16) 0%, transparent 74%),
+  radial-gradient(ellipse 105% 32% at 50% 80%, rgba(255,218,204,.20) 0%, rgba(255,205,196,.10) 48%, transparent 78%),
+  radial-gradient(ellipse 55% 22% at -5% 39%, rgba(240,250,200,.15) 0%, transparent 76%),
+  radial-gradient(ellipse 64% 49% at -8% 106%, rgba(255,222,199,.48) 0%, rgba(255,204,192,.25) 49%, transparent 78%),
+  radial-gradient(ellipse 64% 49% at 108% 106%, rgba(255,222,199,.43) 0%, rgba(255,204,192,.22) 49%, transparent 78%),
+  radial-gradient(ellipse 52% 54% at -8% 44%, rgba(255,216,207,.20) 0%, transparent 77%),
+  radial-gradient(ellipse 68% 45% at -4% -3%, rgba(255,235,232,.73) 0%, rgba(255,226,226,.41) 46%, transparent 77%),
+  radial-gradient(ellipse 70% 45% at 104% -4%, rgba(255,238,233,.78) 0%, rgba(255,226,226,.42) 48%, transparent 78%),
+  radial-gradient(ellipse 93% 47% at 106% 58%, rgba(245,247,241,.73) 0%, rgba(246,231,229,.42) 48%, transparent 76%),
+  radial-gradient(ellipse 74% 40% at -8% 73%, rgba(255,210,190,.48) 0%, rgba(255,194,181,.25) 48%, transparent 77%),
+  radial-gradient(ellipse 77% 36% at 57% 58%, rgba(255,226,218,.30) 0%, rgba(255,206,207,.15) 50%, transparent 78%),
+  radial-gradient(ellipse 54% 30% at 50% 17%, rgba(106,8,51,.22) 0%, transparent 78%),
+  linear-gradient(180deg, #bd4468 0%, #ad355b 38%, #a63b50 72%, #8c1320 100%) !important; background-origin: border-box !important; }
+.rp .card--speed::before { background: linear-gradient(103deg, rgba(255,255,255,.08), transparent 31%, rgba(255,255,255,.055) 63%, transparent 88%), radial-gradient(ellipse 92% 19% at 51% 0%, rgba(255,255,255,.08), transparent 78%); }
+.rp .card--speed .card__grain { opacity: .54; }
+.rp .card--speed .card__title { top: 6.3%; color: #fff; font-size: calc(22.7 * var(--u)); }
+.rp .gauge { position: absolute; z-index: 2; top: 27.63%; left: 10.5%; width: 79%; height: 59%; overflow: visible; }
+.rp .tick { stroke: rgba(255, 188, 210, .34); }
+
+/* card 2 — quality */
+.rp .card--context { background:
+  radial-gradient(ellipse 118% 66% at 48% -8%, rgba(221,232,255,.065), transparent 74%),
+  radial-gradient(ellipse 106% 52% at 48% 112%, rgba(255,155,139,.075), transparent 73%),
+  radial-gradient(ellipse 82% 15% at 50% 29%, rgba(240,204,244,.24), transparent 81%),
+  radial-gradient(ellipse 64% 18% at 50% 61%, rgba(239,177,208,.17), transparent 81%),
+  radial-gradient(ellipse 43% 42% at -5% 30%, rgba(228,220,255,.53), transparent 78%),
+  radial-gradient(ellipse 43% 42% at 105% 30%, rgba(245,200,210,.54), transparent 78%),
+  radial-gradient(ellipse 70% 48% at 70% 110%, rgba(238,204,201,.62), transparent 77%),
+  radial-gradient(ellipse 70% 23% at 78% 1%, rgba(251,208,226,.56), transparent 78%),
+  radial-gradient(ellipse 78% 25% at 15% 8%, rgba(218,211,255,.54), transparent 79%),
+  radial-gradient(ellipse 38% 31% at 80% 90%, rgba(230,190,191,.38), transparent 74%),
+  radial-gradient(ellipse 45% 26% at 47% 78%, rgba(236,184,183,.45), transparent 73%),
+  linear-gradient(164deg, #c9b5e1 0%, #ad80ca 29%, #9d4f72 64%, #793246 100%) !important; background-origin: border-box !important; }
+.rp .card--context .card__title { font-size: calc(23 * var(--u)); line-height: 1.48; }
+.rp .card--context .card__grain { opacity: .68; }
+.rp .card--context::before { mix-blend-mode: multiply; opacity: .54; background:
+  radial-gradient(ellipse 18% 23% at 20% 32%, rgba(103,41,148,.24), transparent 76%),
+  radial-gradient(ellipse 20% 24% at 81% 30%, rgba(121,34,113,.22), transparent 76%),
+  radial-gradient(ellipse 66% 9% at 50% 30%, rgba(103,33,125,.26), transparent 82%),
+  radial-gradient(ellipse 68% 8% at 50% 69%, rgba(86,27,64,.23), transparent 83%),
+  linear-gradient(103deg, rgba(255,255,255,.08), transparent 31%, rgba(255,255,255,.05) 63%, transparent 88%); }
+.rp .context-glow { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.rp .context-glow svg { width: 100%; height: 100%; display: block;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 54%, rgba(0,0,0,.72) 58%, rgba(0,0,0,.18) 62%, transparent 65%); mask-image: linear-gradient(180deg, #000 0%, #000 54%, rgba(0,0,0,.72) 58%, rgba(0,0,0,.18) 62%, transparent 65%); }
+.rp .context-window { position: absolute; z-index: 3; top: 32.4%; left: 20.4%; width: 59%; height: 30.1%; overflow: hidden; border-radius: calc(10 * var(--u));
+  background: linear-gradient(0deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.15) 45%, rgba(255,255,255,0) 80%),
+    linear-gradient(270deg, rgba(213,62,152,.62) 0px, rgba(213,62,152,0) calc(5 * var(--u))),
+    radial-gradient(ellipse 118% 70% at 60% 8%, rgba(255,203,252,.34), transparent 74%),
+    linear-gradient(105deg, rgba(250,232,250,.72) 0%, rgba(238,120,214,.68) 51%, rgba(222,86,177,.82) 100%);
+  box-shadow: 0 calc(13 * var(--u)) calc(25 * var(--u)) rgba(70,17,69,.31), inset 0 1px 0 rgba(255,255,255,.12);
+  -webkit-backdrop-filter: blur(calc(9 * var(--u))) saturate(1.08); backdrop-filter: blur(calc(9 * var(--u))) saturate(1.08); }
+.rp .window-lines { position: absolute; top: 9%; left: 6.7%; width: 87%; height: 24%; display: flex; flex-direction: column; }
+.rp .window-lines span { display: block; }
+.rp .window-lines span:nth-child(1) { height: calc(6 * var(--u)); border-radius: calc(2.5 * var(--u)); background: rgba(255,255,255,.72); width: 29%; margin-bottom: calc(3 * var(--u)); }
+.rp .window-lines span:nth-child(2) { width: 100%; height: calc(22 * var(--u)); border-radius: calc(6 * var(--u)); background: linear-gradient(90deg, rgba(255,240,253,.72), rgba(255,170,242,.75) 42%, rgba(255,108,235,.78)); }
+.rp .window-lines span:nth-child(3) { width: 86%; height: calc(6 * var(--u)); border-radius: calc(2.5 * var(--u)); background: rgba(255,255,255,.72); margin-top: calc(3 * var(--u)); opacity: .64; }
+
+/* card 3 — privacy */
+.rp .card--connections { background:
+  radial-gradient(ellipse 54% 14% at 56% 0%, rgba(255,206,190,.16), transparent 76%),
+  radial-gradient(ellipse 38% 24% at 102% 8%, rgba(255,190,164,.24), transparent 75%),
+  radial-gradient(ellipse 28% 24% at -5% 66%, rgba(255,192,174,.30), transparent 74%),
+  radial-gradient(ellipse 46% 30% at 104% 32%, rgba(255,146,52,.42), transparent 74%),
+  radial-gradient(ellipse 80% 36% at 62% 57%, rgba(255,141,36,.62), transparent 72%),
+  radial-gradient(ellipse 58% 30% at 6% 103%, rgba(199,49,45,.38), transparent 76%),
+  radial-gradient(ellipse 60% 32% at 97% 101%, rgba(190,40,44,.42), transparent 76%),
+  linear-gradient(177deg, #d84736 0%, #dd523c 24%, #e8703d 52%, #de5641 78%, #d34239 100%) !important; background-origin: border-box !important; }
+.rp .card--connections .card__grain { opacity: .58; }
+.rp .card--connections::before { background: linear-gradient(102deg, rgba(255,255,255,.07), transparent 30%, rgba(255,255,255,.05) 62%, transparent 88%), radial-gradient(ellipse 84% 26% at 54% 4%, rgba(255,255,255,.11), transparent 74%); }
+.rp .connections-map { position: absolute; z-index: 2; top: 21.7%; left: 0; width: 100%; height: 43%; opacity: .78;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 50%, rgba(0,0,0,.46) 67%, rgba(0,0,0,.15) 83%, transparent 96%); mask-image: linear-gradient(180deg, #000 0%, #000 50%, rgba(0,0,0,.46) 67%, rgba(0,0,0,.15) 83%, transparent 96%); }
+
+/* shared type and controls, all in card units */
+.rp .card__title { position: absolute; z-index: 4; top: 6.1%; left: 5%; width: 90%; margin: 0; color: rgba(255,255,255,.96); font-size: calc(22.95 * var(--u)); font-weight: 600; letter-spacing: 0; line-height: 1.48; text-align: center; text-shadow: 0 1px 1px rgba(72,28,48,.14); }
+.rp .metric { position: absolute; z-index: 5; left: 0; width: 100%; display: flex; align-items: flex-end; justify-content: center; color: rgba(255,255,255,.97); filter: drop-shadow(0 1px 1px rgba(104,27,54,.08)); direction: ltr; }
+.rp .metric--speed { top: 48.6%; } .rp .metric--context { top: 48%; } .rp .metric--connections { top: 48.5%; }
+.rp .dot-number { display: block; height: calc(60 * var(--u)); }
+.rp .dot-svg { display: block; height: 100%; width: auto; overflow: visible; fill: currentColor; }
+.rp .metric__unit { margin-left: calc(4 * var(--u)); font-size: calc(30.46 * var(--u)); font-weight: 400; line-height: 1; letter-spacing: calc(-.8 * var(--u)); transform: translateY(calc(2 * var(--u))); }
+.rp .caption { position: absolute; z-index: 5; top: 65.1%; left: 10%; width: 80%; margin: 0; color: rgba(255,255,255,.87); font-size: calc(19.95 * var(--u)); font-weight: 400; letter-spacing: calc(-.36 * var(--u)); line-height: 1.45; text-align: center; text-shadow: 0 1px 2px rgba(60,21,35,.16); }
+.rp .card--speed .caption { top: 64.75%; font-size: calc(20.33 * var(--u)); }
+.rp .card--context .caption { top: 65.72%; color: rgba(255,255,255,.84); font-size: calc(19.1 * var(--u)); letter-spacing: calc(-.28 * var(--u)); line-height: 1.38; }
+html[lang=ar] .rp :is(.card__title, .caption) { letter-spacing: 0; font-family: "IBM Plex Sans Arabic", sans-serif; }
+.rp .learn-more { position: absolute; z-index: 6; top: 83.75%; left: 50%; display: grid; place-items: center; width: calc(111 * var(--u)); min-width: max-content; padding: 0 calc(14 * var(--u)); height: calc(45 * var(--u)); transform: translateX(-50%);
+  border: 0; border-radius: 999px; color: #2d2d2d; background: rgba(255,255,255,.97); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, 0 1px 3px rgba(58,25,39,.08);
+  font-size: calc(14 * var(--u)); font-weight: 400; letter-spacing: calc(-.25 * var(--u)); white-space: nowrap; transition: transform .18s ease, box-shadow .18s ease; }
+.rp .learn-more:hover { transform: translateX(-50%) translateY(calc(-2 * var(--u))); box-shadow: 0 8px 20px rgba(58,25,39,.16); }
+.rp .learn-more:focus-visible { outline: 3px solid rgba(255,255,255,.78); outline-offset: 3px; }
+html[lang=ar] .rp .learn-more { font-family: "IBM Plex Sans Arabic", sans-serif; letter-spacing: 0; }
+
+/* phone: two cards on top, the third centred under them — never one long column */
+@media (max-width: 767px) {
+  .rp .masthead { grid-template-columns: minmax(0, 1fr); text-align: center; }
+  .rp .headline__line { justify-content: center; }
+  .rp .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; gap: 10px; }
+  .rp .card { --card-w: min((100cqw - 10px) / 2, 429px); }
+  .rp .card:last-child { grid-column: 1 / -1; }
+}
+
+/* entrance: once, when the section arrives */
+.rp:not(.go) :is(.headline__line, .intro, .card, .card__title, .gauge, .context-window, .connections-map, .metric, .caption, .learn-more) { opacity: 0; }
+.rp.go .headline__line { animation: rp-headline .84s cubic-bezier(.16,1,.3,1) both; }
+.rp.go .headline__line:nth-child(1) { animation-delay: .08s; } .rp.go .headline__line:nth-child(2) { animation-delay: .17s; }
+.rp.go .intro { animation: rp-support .72s cubic-bezier(.22,1,.36,1) .25s both; }
+.rp .card { --d: .46s; } .rp .card:nth-child(2) { --d: .58s; } .rp .card:nth-child(3) { --d: .70s; }
+.rp.go .card { animation: rp-card .76s cubic-bezier(.16,1,.3,1) var(--d) both; }
+.rp.go .card__title { animation: rp-title .62s cubic-bezier(.22,1,.36,1) calc(var(--d) + .14s) both; }
+.rp.go .gauge { animation: rp-gauge .82s cubic-bezier(.16,1,.3,1) calc(var(--d) + .3s) both; }
+.rp.go .context-window { animation: rp-panel .82s cubic-bezier(.16,1,.3,1) calc(var(--d) + .3s) both; }
+.rp.go .connections-map { animation: rp-network .82s cubic-bezier(.16,1,.3,1) calc(var(--d) + .3s) both; }
+.rp.go .metric { animation: rp-metric .66s cubic-bezier(.16,1,.3,1) calc(var(--d) + .48s) both; }
+.rp.go .caption { animation: rp-support .54s cubic-bezier(.22,1,.36,1) calc(var(--d) + .64s) both; }
+.rp.go .learn-more { animation: rp-control .52s cubic-bezier(.16,1,.3,1) calc(var(--d) + .8s) both; }
+@keyframes rp-headline { from { opacity: 0; translate: 0 .52em; clip-path: inset(0 0 56% 0); } to { opacity: 1; translate: none; clip-path: inset(-8% -2% -8% -2%); } }
+@keyframes rp-support { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: none; } }
+@keyframes rp-card { from { opacity: .52; translate: 0 10px; scale: .985; } to { opacity: 1; translate: none; scale: none; } }
+@keyframes rp-title { from { opacity: 0; translate: 0 calc(8 * var(--u)); clip-path: inset(0 0 48% 0); } to { opacity: 1; translate: none; clip-path: inset(-8% -2% -8% -2%); } }
+@keyframes rp-gauge { from { opacity: 0; translate: 0 calc(9 * var(--u)); scale: .972; clip-path: inset(0 7% 18% 7%); } to { opacity: 1; translate: none; scale: none; clip-path: inset(-3%); } }
+@keyframes rp-panel { from { opacity: 0; translate: 0 calc(10 * var(--u)); scale: .972; clip-path: inset(8% 4% 8% 4%); } to { opacity: 1; translate: none; scale: none; clip-path: inset(-3%); } }
+@keyframes rp-network { from { opacity: 0; translate: 0 calc(6 * var(--u)); clip-path: inset(45% 0 45% 0); } to { opacity: .78; translate: none; clip-path: inset(0); } }
+@keyframes rp-metric { from { opacity: 0; translate: 0 calc(7 * var(--u)); scale: .985; filter: blur(2.5px); } to { opacity: 1; translate: none; scale: none; filter: none; } }
+@keyframes rp-control { from { opacity: 0; translate: -50% calc(6 * var(--u)); scale: .975; } to { opacity: 1; translate: -50% 0; scale: none; } }
+.rp.go .learn-more { transform: none; translate: -50% 0; }
+.rp.go .learn-more:hover { transform: translateY(calc(-2 * var(--u))); }
+@media (prefers-reduced-motion: reduce) {
+  .rp .card__media { display: none; }
+  .rp :is(.headline__line, .intro, .card, .card__title, .gauge, .context-window, .connections-map, .metric, .caption, .learn-more) { opacity: 1 !important; animation: none !important; }
+  .rp .connections-map { opacity: .78 !important; }
+}
+
+/* Safari lets a playing video spill past rounded corners: the card clips through a mask, and its radius is a fixed ratio */
+.rp .card { border-radius: 3.96% / 3.07% !important; -webkit-mask-image: -webkit-radial-gradient(white, black); transform: translateZ(0); }
+/* phone: the third card runs the full width under the two, as tall as they are, with the same size of type */
+@media (max-width: 767px) {
+  .rp .card:last-child { grid-column: 1 / -1; width: 100%; aspect-ratio: 868 / 554; border-radius: 1.96% / 3.07% !important; --u: calc((100cqw - 10px) / 2 / 429); }
+  .rp .card:last-child .card__media { object-fit: cover; }
+  .rp .card:last-child .card__title { left: 10%; width: 80%; }
+  .rp .card:last-child .caption { left: 20%; width: 60%; }
+}
+/* phone: the third card is the same card turned on its side — as wide as the others are tall, as tall as they are wide */
+@media (max-width: 767px) {
+  .rp .card:last-child { width: calc((100% - 10px) / 2 * 554 / 429); aspect-ratio: 554 / 429; border-radius: 3.07% / 3.96% !important; --u: calc(100cqw / 554); }
+  .rp .card:last-child .card__title { top: 6%; left: 8%; width: 84%; }
+  .rp .card:last-child .connections-map { top: 22%; height: 40%; }
+  .rp .card:last-child .metric { top: 45%; }
+  .rp .card:last-child .caption { top: 63%; left: 15%; width: 70%; }
+  .rp .card:last-child .learn-more { top: 82%; }
+}
+/* phone, final: the third card runs the full width as a long rectangle, as tall as the cards above are wide,
+   with exactly their corner radius and their size of type */
+@media (max-width: 767px) {
+  .rp .card { border-radius: calc((100cqw - 10px) / 2 * 17 / 429) !important; }
+  .rp .card:last-child { width: 100%; aspect-ratio: auto; height: calc((100cqw - 10px) / 2); --u: calc((100cqw - 10px) / 2 / 429); }
+  .rp .card:last-child .card__media { object-fit: cover; }
+  .rp .card:last-child .card__title { top: 6%; left: 10%; width: 80%; }
+  .rp .card:last-child .connections-map { top: 22%; height: 40%; }
+  .rp .card:last-child .metric { top: 44%; }
+  .rp .card:last-child .caption { top: 62%; left: 20%; width: 60%; }
+  .rp .card:last-child .learn-more { top: 81%; }
+}
+/* phone: one corner for all three cards — the third (wide) card takes exactly the two cards' corner */
+@media (max-width: 767px) { html body .rp .cards .card.card { border-radius: 32px !important; } }
+
+/* no backdrop blur on scrolling content: phones repaint it late and the panel flashes while scrolling fast */
+.rp .context-window { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* phone: each card is a still picture of its own clip — no video layer, no live grain, no mask —
+   so a fast scroll never catches a card mid-repaint (it used to flash grey) */
+@media (max-width: 767px) {
+  .rp .card__media, .rp .card__grain { display: none !important; }
+  html body .rp .cards .card { -webkit-mask-image: none !important; transform: none !important; }
+  html body .rp .cards .card.card--speed { background: url("media/rp-speed.jpg") center / cover no-repeat !important; }
+  html body .rp .cards .card.card--context { background: url("media/rp-context.jpg") center / cover no-repeat !important; }
+  html body .rp .cards .card.card--connections { background: url("media/rp-link.jpg") center / cover no-repeat !important; }
+}

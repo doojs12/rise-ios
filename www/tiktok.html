@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#100a0d">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Post to TikTok — Rise</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rise">
+<meta property="og:title" content="Post to TikTok — Rise">
+<meta property="og:description" content="Post any optimized clip straight to TikTok from Rise.">
+<meta property="og:url" content="https://risehd.pages.dev/tiktok.html">
+<meta property="og:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta name="description" content="Post any optimized clip straight to TikTok from Rise.">
+<script>document.documentElement.dataset.theme='dark'</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon-w.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rise">
+<link rel="icon" href="assets/favicon-w.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://db.onlinewebfonts.com/c/8cb707a9b8a73f8a7403336b861c3074?family=BubbledotICG-FinePos" rel="stylesheet">
+<link rel="stylesheet" href="assets/raise.css?v=75">
+<link rel="stylesheet" href="assets/tiktok.css?v=75">
+<link rel="stylesheet" href="assets/dune.css?v=82">
+<script src="assets/config.js?v=76"></script>
+<script src="assets/backend.js?v=73"></script>
+</head>
+<body>
+<script src="assets/app.js?v=126"></script>
+<main class="wrap ts">
+  <!-- top bar: title + the TikTok account this posts to -->
+  <div class="ts-top">
+    <div class="ts-title"><span class="ts-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.6 5.8A4.3 4.3 0 0 1 15.5 3h-3.1v12.4a2.6 2.6 0 1 1-2.6-2.6c.3 0 .5 0 .8.1V9.7a5.7 5.7 0 1 0 4.9 5.7V9a7.4 7.4 0 0 0 4.3 1.4V7.3a4.3 4.3 0 0 1-3.2-1.5Z"/></svg></span>
+      <div><h1>Post to TikTok</h1><small>Sign in once, pick a video, post — from any phone or computer.</small></div></div>
+    <div class="ts-acc" id="acc-on" hidden>
+      <img id="who-img" alt="">
+      <div class="ts-acc-t"><b id="who-name"></b><small id="who-user" dir="ltr"></small></div>
+      <button class="ts-link" id="disconnect">Disconnect</button>
+    </div>
+  </div>
+
+  <!-- beta notice: shown until TikTok approves Rise -->
+  <div class="ts-beta" id="beta" hidden>
+    <span class="ts-beta-ic" aria-hidden="true">!</span>
+    <div><b>Posting is in beta</b>
+      <span>Rise sends your video straight to TikTok, so it keeps its full quality. Until TikTok approves Rise, your TikTok account has to be <b>Private</b> and videos post as “Only me”.</span>
+      <small>TikTok app → Profile → ☰ → Settings and privacy → Privacy → Private account. You can make the video public from the app after it posts.</small></div>
+  </div>
+
+  <div data-ios-guide></div>
+
+  <!-- not signed in / not connected -->
+  <section class="card ts-gate" id="gate">
+    <div class="ts-gate-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.6 5.8A4.3 4.3 0 0 1 15.5 3h-3.1v12.4a2.6 2.6 0 1 1-2.6-2.6c.3 0 .5 0 .8.1V9.7a5.7 5.7 0 1 0 4.9 5.7V9a7.4 7.4 0 0 0 4.3 1.4V7.3a4.3 4.3 0 0 1-3.2-1.5Z"/></svg></div>
+    <div id="gate-loading"><span class="spin"></span><p class="muted" id="gate-loading-t">Checking your TikTok link…</p></div>
+    <div id="acc-rise" hidden>
+      <h2>Sign in to Rise</h2>
+      <p class="muted">Then connect your TikTok account to post from here.</p>
+      <button class="btn btn-accent" data-signin>Sign in to Rise</button>
+    </div>
+    <div id="acc-connect" hidden>
+      <h2>Connect your TikTok account</h2>
+      <p class="muted">Rise only posts the videos you choose, after you press Post.</p>
+      <button class="btn btn-tt" id="connect">Continue with TikTok</button>
+      <p class="dim ts-small" id="connect-error" hidden></p>
+      <button class="btn btn-ghost btn-sm" id="connect-retry" hidden>Try again</button>
+      <p class="dim ts-small" id="connect-tip">Got “Something went wrong — non_sandbox_target”? TikTok used the account already signed in on tiktok.com in this browser. Open Rise in a <b>Private</b> tab and connect there, or sign out of tiktok.com first.</p>
+    </div>
+  </section>
+
+  <div id="studio" hidden>
+    <!-- 1 · pick a video -->
+    <section class="card ts-pick" id="pick">
+      <label class="ts-drop" id="drop" tabindex="0">
+        <input type="file" id="file" accept="video/*,.mp4,.mov,.m4v" hidden>
+        <span class="ts-drop-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/><path d="M9.5 14.5v-5M7 12l2.5-2.5L12 12"/></svg></span>
+        <b>Select video to upload</b>
+        <span class="muted">Or drag and drop it here</span>
+        <span class="btn btn-accent ts-drop-btn">Select video</span>
+      </label>
+      <div class="ts-specs">
+        <div><b>Size and duration</b><span>Up to <span id="maxsize">1 GB</span> · as long as your TikTok account allows</span></div>
+        <div><b>File formats</b><span>MP4 or MOV, straight from your phone or editor</span></div>
+        <div><b>Video resolutions</b><span>1080p, 4K, 60 / 120fps — kept as you made it</span></div>
+        <div><b>Aspect ratios</b><span>9:16 vertical recommended</span></div>
+      </div>
+      <div class="ts-recent" id="recent-box" hidden>
+        <h4>Or pick a recent Rise video</h4>
+        <div class="ts-recent-list" id="vids"></div>
+      </div>
+    </section>
+
+    <!-- 2 · details + preview -->
+    <section id="edit" hidden>
+      <div class="card ts-file">
+        <span class="ts-file-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></span>
+        <div class="ts-file-t">
+          <b id="f-name"></b>
+          <small id="f-meta" dir="ltr"></small>
+          <div class="ts-file-st" id="f-status"></div>
+          <div class="meter ts-file-bar" id="f-bar-w" hidden><i id="f-bar"></i></div>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="replace">Replace</button>
+      </div>
+
+      <div class="ts-grid">
+        <div class="card ts-form">
+          <h3>Details</h3>
+          <label class="ts-l" for="title">Description</label>
+          <div class="ts-desc">
+            <textarea id="title" maxlength="2200" rows="5" placeholder="Share more about your video here…"></textarea>
+            <div class="ts-desc-bar"><button type="button" data-ins="#"># Hashtags</button><button type="button" data-ins="@">@ Mention</button><span class="ts-count"><span id="count">0</span>/2200</span></div>
+          </div>
+
+          <label class="ts-l" for="cover">Cover</label>
+          <div class="ts-cover">
+            <video id="cover-v" muted playsinline preload="metadata"></video>
+            <div class="ts-cover-t"><input type="range" id="cover" min="0" max="100" value="0" step="0.1" aria-label="Cover frame"><small class="dim">Slide to choose the frame people see first.</small></div>
+          </div>
+
+          <h3 class="ts-h">Settings</h3>
+          <label class="ts-l" for="privacy">Who can watch this video</label>
+          <select class="input" id="privacy"><option value="" selected disabled>Choose…</option></select>
+
+          <div class="ts-l">Allow users to:</div>
+          <div class="ts-allow">
+            <label><input type="checkbox" id="a-comment"><span>Comment</span></label>
+            <label><input type="checkbox" id="a-duet"><span>Duet</span></label>
+            <label><input type="checkbox" id="a-stitch"><span>Stitch</span></label>
+          </div>
+
+          <div class="ts-row">
+            <div><b>Disclose post content</b><small>Let others know this post promotes a brand, product or service.</small></div>
+            <label class="ts-sw"><input type="checkbox" id="disclose" aria-label="Disclose post content"><span></span></label>
+          </div>
+          <div class="ts-brand" id="brand" hidden>
+            <label><input type="checkbox" id="b-own"><span><b>Your brand</b> — you are promoting yourself or your own business. The video will be labeled “Promotional content”.</span></label>
+            <label><input type="checkbox" id="b-paid"><span><b>Branded content</b> — you are promoting another brand or a third party. The video will be labeled “Paid partnership”.</span></label>
+            <p class="ts-warn" id="brand-need" hidden>Choose at least one option to continue.</p>
+          </div>
+
+          <p class="dim ts-small" id="consent">By posting, you agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.</p>
+
+          <div id="prog" hidden>
+            <div class="ts-prog-t"><span id="p-step">Preparing…</span><b id="p-pct">0%</b></div>
+            <div class="meter"><i id="p-bar"></i></div>
+          </div>
+          <div class="ts-done" id="done" hidden></div>
+
+          <div class="ts-actions">
+            <button class="btn btn-accent" id="post" disabled>Post</button>
+            <button class="btn btn-ghost ts-discard" id="discard">Discard</button>
+          </div>
+        </div>
+
+        <!-- what it will look like on TikTok -->
+        <aside class="ts-side">
+          <div class="ts-phone">
+            <video id="pv" playsinline muted loop preload="metadata"></video>
+            <p class="ts-nopv" id="nopv" hidden>No preview on this device — TikTok will show your video normally.</p>
+            <div class="ts-ui">
+              <div class="ts-ui-top"><span>Following</span><b>For You</b></div>
+              <div class="ts-ui-rail">
+                <img id="pv-av" alt="">
+                <span><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2 0 3.6 1.1 4.4 2.6.8-1.5 2.4-2.6 4.4-2.6 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21Z"/></svg><small>0</small></span>
+                <span><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3C6.5 3 2 6.8 2 11.5c0 2.4 1.2 4.6 3.1 6.1L4.5 21l4-2c1.1.3 2.3.5 3.5.5 5.5 0 10-3.8 10-8.5S17.5 3 12 3Z"/></svg><small>0</small></span>
+                <span><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg><small>0</small></span>
+                <span><svg viewBox="0 0 24 24"><path fill="currentColor" d="M14 4v4C7 9 4 13 3 20c2.5-3.5 6-5.1 11-5.1V19l7-7.5L14 4Z"/></svg><small>0</small></span>
+              </div>
+              <div class="ts-ui-cap"><b id="pv-user">@you</b><span id="pv-cap"></span></div>
+            </div>
+          </div>
+          <p class="dim ts-small ts-center">Preview</p>
+        </aside>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="assets/engine.js?v=75" defer></script>
+<script src="assets/tiktok.js?v=76" defer></script>
+</body>
+</html>

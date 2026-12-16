@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#100a0d">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Optimizer — Rise</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rise">
+<meta property="og:title" content="Video Optimizer — Rise">
+<meta property="og:description" content="Optimize MP4 and MOV files for upload on your own device. No re-encode, zero quality loss.">
+<meta property="og:url" content="https://risehd.pages.dev/optimizer.html">
+<meta property="og:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://risehd.pages.dev/assets/og-rise.jpg">
+<meta name="description" content="Optimize MP4 and MOV files for upload on your own device. No re-encode, zero quality loss.">
+<script>document.documentElement.dataset.theme='dark'</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon-w.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rise">
+<link rel="icon" href="assets/favicon-w.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://db.onlinewebfonts.com/c/8cb707a9b8a73f8a7403336b861c3074?family=BubbledotICG-FinePos" rel="stylesheet">
+<link rel="stylesheet" href="assets/raise.css">
+<link rel="stylesheet" href="assets/dune.css">
+<script src="assets/config.js"></script>
+<script src="assets/backend.js"></script>
+<link rel="stylesheet" href="assets/glass.css"></head>
+<body>
+<script src="assets/app.js"></script>
+<main class="wrap">
+  <div class="page-head">
+    <span class="eyebrow"><b></b>Optimizer</span>
+    <h1>Optimize a video</h1>
+    <p>MP4 &amp; MOV · prepared on your own device with the Prism Engine. No upload, your original quality — not a pixel re-saved.</p>
+  </div>
+
+  <div class="opt op2">
+    <div class="op-main">
+      <div class="card op-panel">
+        <div class="dev-pick" id="dev-pick" role="tablist" aria-label="Your device">
+          <button type="button" role="tab" data-device="ios" aria-selected="false">Apple</button>
+          <button type="button" role="tab" data-device="android" aria-selected="false">Android</button>
+          <button type="button" role="tab" data-device="pc" aria-selected="false">PC</button>
+        </div>
+        <label class="drop op-drop" id="drop" tabindex="0">
+          <input type="file" id="file" accept="video/*,video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
+          <span class="op-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+          <b class="op-title">Drop your video here</b>
+          <span class="op-sub">One video at a time · up to <span id="maxsize">1 GB</span> · prepared on your device</span>
+          <span class="btn btn-white op-pick">Choose a video</span>
+          <span class="op-chips" translate="no"><span>MP4 · MOV</span><span>H.264</span><span>HEVC</span><span>AAC</span><span>4K · 120 fps</span></span>
+        </label>
+        <div data-ios-guide></div>
+
+        <div id="filebox" hidden>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:4px">
+          <div style="min-width:0"><b id="fname" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><span class="muted" style="font-size:13px" id="fsub"></span></div>
+          <span class="pill" id="health" style="margin-inline-start:auto"></span>
+        </div>
+        <div class="facts">
+          <div><small>Size</small><b id="f-size">—</b></div>
+          <div><small>Resolution</small><b id="f-res">—</b></div>
+          <div><small>Frame rate</small><b id="f-fps">—</b></div>
+          <div><small>Duration</small><b id="f-dur">—</b></div>
+          <div><small>Codec</small><b id="f-codec">—</b></div>
+          <div><small>Bitrate</small><b id="f-bitrate">—</b></div>
+          <div><small>Frames</small><b id="f-frames">—</b></div>
+          <div><small>Sound</small><b id="f-sound">—</b></div>
+          <div><small>Cost</small><b id="f-cost">—</b></div>
+        </div>
+        <ul class="issues" id="issues"></ul>
+        <div class="ready" id="ready" hidden>
+          <div class="ready-score"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5"/><circle class="arc" cx="18" cy="18" r="15.5" pathLength="100"/></svg><b data-score>0</b></div>
+          <div class="ready-t"><b>TikTok readiness</b><small data-ready-note></small></div>
+        </div>
+        <div class="grid" id="clean-opts" style="grid-template-columns:1fr 1fr;margin-bottom:14px" hidden>
+          <label class="toggle"><input type="checkbox" id="o-meta" checked><span class="sw"></span><span><b>Strip metadata</b><small>Removes encoder tags and location data.</small></span></label>
+          <label class="toggle"><input type="checkbox" id="o-hvc" checked><span class="sw"></span><span><b>HEVC tag fix</b><small>Relabels hev1 → hvc1 when safe.</small></span></label>
+        </div>
+        <label class="toggle" id="opt1080" style="margin-bottom:14px" hidden><input type="checkbox" id="o-1080"><span class="sw"></span><span><b>Convert to 1080p (optional)</b><small>Off by default — your 4K stays 4K. Turn it on only if you want a smaller 1080p copy made on this device before preparing.</small></span></label>
+        <div id="run" hidden>
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><span id="step">Initializing…</span><b id="pct">0%</b></div>
+          <div class="meter"><i id="bar"></i></div>
+          <div class="term" id="term" style="margin-top:12px"></div>
+        </div>
+        <div class="phone-done" id="phone-note" hidden>
+          <div class="pd-head"><span class="pd-ok" aria-hidden="true">✓</span><div><b>Your video is ready</b><small id="pd-file" dir="ltr"></small></div></div>
+          <div class="pd-compare" id="pd-compare" hidden></div>
+          <div class="pd-actions"><a class="btn btn-tt pd-btn" id="open-tt" href="https://www.tiktok.com/tiktokstudio/upload?from=upload" target="_blank" rel="noopener">2 · Upload it on TikTok</a>
+            <button type="button" class="btn btn-ghost pd-btn" id="copy-tt">Copy the upload link</button>
+            <button type="button" class="btn btn-ghost pd-btn" id="another">Prepare another video</button>
+            <p class="pd-chrome" id="no-chrome" hidden>Chrome isn't on this phone. <a href="https://apps.apple.com/app/id535886823" target="_blank" rel="noopener">Get Chrome (free)</a>, then tap the button again — or <a href="https://www.tiktok.com/tiktokstudio/upload?from=upload" target="_blank" rel="noopener">open it in Safari</a>.</p></div>
+          <ol class="pd-steps" id="pd-steps"></ol>
+          <small class="pd-foot">Post it exactly as it is: keep privacy on <b>Everyone</b>, and don't add sound or trim inside TikTok — any edit there brings the compression back. Never upload it from the TikTok app.</small>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+          <button class="btn btn-accent" id="go">Optimize</button>
+          <a class="btn btn-tt" id="to-tt" href="https://www.tiktok.com/tiktokstudio/upload?from=upload" target="_blank" rel="noopener" hidden>Upload from TikTok Studio</a>
+          <button class="btn btn-white" id="share" hidden>Save to Photos</button>
+          <a class="btn btn-ghost" id="dl" hidden>Download</a>
+          <button class="btn btn-ghost" id="clear">Clear</button>
+        </div>
+      </div>
+
+        <div class="op-info"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span><span>Every file is read on your device first, so you see what it costs before anything happens.</span><b>Example: 1080p · 60 fps = 6 credits</b></span></div>
+        
+        <div class="op-acct muted">
+        <span><span data-signin-state>Guest</span> · <b data-credits style="color:var(--text)">0</b> credits available</span>
+        <a href="shop.html" style="color:var(--accent-deep);font-weight:700">Get unlimited →</a>
+      </div>
+      </div>
+      <div class="card op-check">
+        <form class="op-link" id="op-link" action="analytics.html">
+          <span class="op-link-t"><b>Check a posted video</b><small>Paste its TikTok link to see the quality TikTok serves.</small></span>
+          <span class="op-link-f"><input class="input" name="url" type="url" placeholder="https://www.tiktok.com/@user/video/…" required aria-label="TikTok video link"><button class="btn btn-white" type="submit">Check</button></span>
+        </form>
+      </div>
+      <div class="card op-recent">
+        <div class="op-recent-head"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b>Recent optimizations</b><span>Kept on this device for up to 4 days — the newest 8, up to 2 GB.</span></div>
+        <div class="recent" id="recent"><div class="empty">Nothing here yet.</div></div>
+      </div>
+    </div>
+
+    <aside class="op-side">
+      <div class="card op-engine">
+        <small class="op-label">Engine</small>
+        <div class="engines" role="tablist" id="methods">
+          <button class="on" role="tab" aria-selected="true" data-method="hdq"><span class="m-name">HD quality</span><small translate="no">Prism 3.6</small></button>
+          <button role="tab" aria-selected="false" data-method="smooth"><span class="m-name">Smooth 120</span><small>Every frame kept</small></button>
+          <button role="tab" aria-selected="false" data-method="clean"><span class="m-name" translate="no">Clean</span><small>Other apps</small></button>
+        </div>
+        <div class="op-eng-head"><b id="eng-name" translate="no">Prism 3.6</b><span class="op-badge" id="eng-badge">HD quality</span></div>
+        <ul class="op-checks" id="eng-checks"></ul>
+        <div class="m-note" id="method-note" hidden></div>
+        <div class="m-auto" id="method-auto" hidden></div>
+        <details class="m-help">
+          <summary>Which should I use?</summary>
+          <dl>
+            <dt>HD quality (Prism 3.6) — for TikTok</dt><dd>Editor exports and iPhone clips alike, 4K and 120 fps included, at its natural length. It works best when your clip has sound (AAC), even quiet sound — export with sound for the best result. Without sound, Rise uses Prism 3.5 instead and tells you. Nothing is re-saved either way.</dd>
+            <dt>Smooth 120 — every frame kept</dt><dd>For 60/120 fps clips: the file reads as about 30 fps so TikTok keeps every frame, but the length shown underneath grows (×2 at 60 fps, ×4 at 120 fps) and it plays slowly on a computer. Pick HD quality if you want the natural length.</dd>
+            <dt>Clean — for other apps</dt><dd>No TikTok trick. A tidy file that starts instantly, without hidden data like your location.</dd>
+          </dl>
+        </details>
+      </div>
+      <a class="card op-guide op-studio" href="studio.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/></svg><span><b>Prism Studio</b><small>Better colour, detail and smoothness — up to 4K</small></span><svg class="op-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a class="card op-guide" href="guide.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/></svg><span><b>Upload guide for top quality</b><small>Export settings that hold up on TikTok</small></span><svg class="op-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+    </aside>
+  </div>
+
+  <section class="dn-sec op-how">
+    <span class="eyebrow">How it works</span>
+    <h2 class="h-sec">The way from your device, in 5 steps.</h2>
+    <ol class="how5" id="how5"></ol>
+  </section>
+
+  <section class="dn-sec op-faq">
+    <div class="faq2">
+      <div class="faq2-head">
+        <span class="eyebrow">Help</span>
+        <h2 class="h-sec">Questions, answered.</h2>
+        <p>Still stuck? Write to us — a real person answers.</p>
+        <a class="btn btn-ghost" href="guide.html">Read the upload guide</a>
+      </div>
+      <div class="faq">
+        <details class="card reveal"><summary>Which engine should I pick?</summary><p>Prism 3.6 (HD quality) for every video going to TikTok — editor exports and iPhone clips alike. It works best when your clip has sound (AAC); without sound, Rise uses Prism 3.5 instead and tells you. Clean is only for Instagram, YouTube or sharing.</p></details>
+        <details class="card reveal"><summary>I filmed at 60 fps — why does it say 30?</summary><p>On iPhone, picking a clip straight from the Photos library can convert it to 30 fps before it reaches Rise. In Photos tap Share → Save to Files first, then pick it here with Browse → Files, and the full frame rate survives.</p></details>
+        <details class="card reveal"><summary>Why does my clip need sound?</summary><p>The HD quality method works on the end of the sound track — that is what makes TikTok serve your original file. Export with any sound, even very quiet. With no sound at all, Rise uses the Prism 3.5 method instead and tells you.</p></details>
+        <details class="card reveal"><summary>What is the difference between the two modes?</summary><p>HD quality keeps the natural length and is the one to use for most clips. Smooth 120 keeps every single frame of a 60/120 fps clip by making the file read as about 30 fps — the length shown grows (×2 or ×4) and it plays slowly on a computer.</p></details>
+        <details class="card reveal"><summary>Is my video re-encoded?</summary><p>Never. Only the file header is rewritten, so it takes a second and the picture is byte-for-byte your export — no quality is lost on your device.</p></details>
+        <details class="card reveal"><summary>Is my video uploaded to your servers?</summary><p>No. Every engine runs inside your browser, on your own device. Your file only leaves it when you post it to TikTok yourself.</p></details>
+        <details class="card reveal"><summary>Why does my video freeze or stutter on TikTok?</summary><p>When TikTok keeps your original file, viewers stream it at its full size. A 60–100 Mbps export is too heavy for most phones. Export at a constant 60 fps around 15–25 Mbps for 1080p (35–50 Mbps for 4K) — sharp, and smooth for everyone.</p></details>
+        <details class="card reveal"><summary>Which files are accepted?</summary><p>MP4, MOV and M4V up to 1 GB. H.264 and HEVC give the best results, with AAC sound. The health check tells you if something in your export should change.</p></details>
+        <details class="card reveal"><summary>How are credits counted?</summary><p>Cost is resolution plus frame rate: 720p 2 · 1080p 3 · 1440p 5 · 4K 8, plus 30 fps 1 · 60 fps 3 · 120 fps 8. So 1080p · 60 is 6 credits. Premium never pays, and a failed job is refunded automatically.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="assets/vendor/mp4-muxer.min.js" defer></script>
+<script src="assets/convert.js" defer></script>
+<script src="assets/engine.js" defer></script>
+<script src="assets/optimizer.js" defer></script>
+<script src="assets/app-bridge.js"></script></body>
+</html>

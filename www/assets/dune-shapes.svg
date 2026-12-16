@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1800" preserveAspectRatio="none">
+  <!-- the ground below the first screen: two dune fields at different depths, each with the wind lines that follow it -->
+  <defs>
+    <linearGradient id="rose" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d98aa0" stop-opacity=".11"/>
+      <stop offset=".55" stop-color="#d98aa0" stop-opacity=".03"/>
+      <stop offset="1" stop-color="#d98aa0" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9b83c9" stop-opacity=".10"/>
+      <stop offset=".6" stop-color="#9b83c9" stop-opacity=".025"/>
+      <stop offset="1" stop-color="#9b83c9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="crest" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f2c4cf" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#f2c4cf" stop-opacity=".22"/>
+      <stop offset=".7" stop-color="#f2c4cf" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#f2c4cf" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- far field -->
+  <path d="M0 330 C 220 250 420 300 640 262 C 860 224 1080 300 1260 268 C 1350 252 1400 258 1440 266 L1440 900 L0 900 Z" fill="url(#violet)"/>
+  <path d="M0 330 C 220 250 420 300 640 262 C 860 224 1080 300 1260 268 C 1350 252 1400 258 1440 266" fill="none" stroke="url(#crest)" stroke-width="1.4"/>
+  <g fill="none" stroke="#f2c4cf" stroke-opacity=".06" stroke-width="1">
+    <path d="M0 372 C 230 300 430 344 650 308 C 870 272 1080 344 1260 314 C 1350 300 1400 305 1440 312"/>
+    <path d="M0 416 C 240 352 440 390 660 356 C 880 322 1090 390 1270 362 C 1360 348 1405 352 1440 358"/>
+    <path d="M0 462 C 250 406 450 438 670 406 C 890 374 1100 438 1280 412 C 1365 400 1410 403 1440 408"/>
+  </g>
+
+  <!-- near field, the other way round -->
+  <path d="M0 1120 C 160 1060 360 1020 560 1052 C 780 1088 960 1010 1180 1000 C 1300 995 1380 1020 1440 1040 L1440 1800 L0 1800 Z" fill="url(#rose)"/>
+  <path d="M0 1120 C 160 1060 360 1020 560 1052 C 780 1088 960 1010 1180 1000 C 1300 995 1380 1020 1440 1040" fill="none" stroke="url(#crest)" stroke-width="1.6"/>
+  <g fill="none" stroke="#f2c4cf" stroke-opacity=".065" stroke-width="1">
+    <path d="M0 1168 C 170 1112 370 1076 570 1106 C 790 1140 970 1066 1190 1056 C 1305 1052 1385 1074 1440 1092"/>
+    <path d="M0 1218 C 180 1166 380 1134 580 1162 C 800 1194 980 1124 1200 1114 C 1310 1110 1390 1130 1440 1146"/>
+    <path d="M0 1270 C 190 1222 390 1194 590 1220 C 810 1250 990 1184 1210 1174 C 1315 1170 1395 1188 1440 1202"/>
+    <path d="M0 1324 C 200 1280 400 1256 600 1280 C 820 1308 1000 1246 1220 1236 C 1320 1232 1400 1248 1440 1260"/>
+  </g>
+</svg>
