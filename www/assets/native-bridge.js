@@ -1,0 +1,109 @@
+/* Rise native bridge: hidden WKWebView running engine.js + backend.js for the
+   SwiftUI Liquid Glass interface. Native sends commands via RiseNative.* and
+   receives events through the `rise` script message handler. */
+(function () {
+  'use strict';
+  const C = window.RAISE_CONFIG || {};
+  const API = window.RiseAPI || null;
+  const E = window.RaiseEngine;
+  const post = (type, data) => {
+    try { window.webkit.messageHandlers.rise.postMessage(Object.assign({ type }, data || {})); } catch {}
+  };
+  const PKEY = 'rise.profile.v1';
+  const cache = {
+    get() { try { return JSON.parse(localStorage.getItem(PKEY)); } catch { return null; } },
+    set(p) { try { p ? localStorage.setItem(PKEY, JSON.stringify(p)) : localStorage.removeItem(PKEY); } catch {} }
+  };
+  const toAcct = (p) => p && {
+    name: p.name || (p.email || '').split('@')[0] || 'Creator', email: p.email || '',
+    plan: p.plan || 'free', weekly: p.weekly || 0, bonus: p.bonus || 0,
+    videos: p.videos || 0, bytes: +p.bytes || 0, isAdmin: !!p.is_admin, banned: !!p.banned
+  };
+  function accountState() {
+    const a = API && API.signedIn() ? cache.get() : null;
+    if (!a) return { signedIn: false };
+    return { signedIn: true, name: a.name, email: a.email, plan: a.plan,
+      credits: a.plan === 'premium' || a.isAdmin ? -1 : (a.weekly || 0) + (a.bonus || 0),
+      videos: a.videos || 0, bytes: a.bytes || 0, isAdmin: !!a.isAdmin };
+  }
+  async function syncAccount() {
+    if (API && API.signedIn()) {
+      try { const p = await API.rpc('me'); if (p) cache.set(toAcct(p)); } catch {}
+    }
+    post('account', accountState());
+  }
+
+  let file = null, info = null;
+  const fmtInfo = (i) => ({
+    width: i.width || 0, height: i.height || 0, fps: i.fps || 0,
+    duration: i.duration || 0, codec: i.videoCodec || '', audio: i.audio ? (i.audioCodec || '') : '',
+    bitrate: i.bitrate || 0, frames: (i.video && i.video.samples) || 0,
+    size: i.size || 0, cost: E.cost(i), fragmented: !!i.fragmented, already: !!i.patch
+  });
+
+  async function analyse(name) {
+    try {
+      const r = await fetch('risefile://input');
+      const blob = await r.blob();
+      file = new File([blob], name || 'video.mp4', { type: 'video/mp4' });
+      info = await E.analyse(file);
+      post('analysed', fmtInfo(info));
+    } catch (e) { post('error', { message: e.message || 'تعذّر قراءة المقطع' }); }
+  }
+
+  async function process(method, use1080) {
+    if (!file || !info) return post('error', { message: 'اختر مقطعًا أولًا' });
+    const a = accountState();
+    if (!a.signedIn) return post('needSignIn', {});
+    if (C.maintenance) return post('error', { message: C.maintenanceText || 'المعالجة متوقفة للصيانة، جرّب بعد قليل' });
+    const cost = E.cost(info);
+    let job;
+    try {
+      const r = await API.rpc('spend_credits', { p_cost: cost, p_bytes: file.size, p_method: method });
+      if (!r.ok) { syncAccount(); return post('error', { message: 'نقاطك ما تكفي لهالمقطع — تتجدد الاثنين' }); }
+      cache.set(toAcct(r)); job = r.job; post('account', accountState());
+    } catch (e) { return post('error', { message: e.message || 'تعذّر الاتصال بالخادم' }); }
+    const step = (s, p) => post('progress', { step: s, pct: p });
+    try {
+      let src = file;
+      if (use1080) {
+        if (!window.RiseConvert || !RiseConvert.supported()) throw new Error('هالجهاز ما يقدر يحوّل لـ1080 — طفّ خيار التحويل');
+        const c = await RiseConvert.convert(file, { maxShort: 1080 }, (t, p) => step(t, Math.round(p * 0.5)));
+        src = new File([c.blob], file.name, { type: 'video/mp4' });
+      }
+      const r = await E.patch(src, { method }, use1080 ? (t, p) => step(t, 50 + Math.round(p * 0.5)) : step);
+      const buf = new Uint8Array(await r.blob.arrayBuffer());
+      const CH = 768 * 1024, total = Math.ceil(buf.length / CH);
+      for (let i = 0; i < total; i++) {
+        let bin = ''; const part = buf.subarray(i * CH, (i + 1) * CH);
+        for (let j = 0; j < part.length; j += 32768) bin += String.fromCharCode.apply(null, part.subarray(j, j + 32768));
+        post('chunk', { i, total, data: btoa(bin) });
+      }
+      post('done', {
+        size: r.blob.size, methodUsed: r.methodUsed || method, fallback: r.fallback || '',
+        defragmented: !!r.defragmented, afterFps: r.after.fps || 0, afterDuration: r.after.duration || 0,
+        smoothDiv: r.smoothDiv || 0
+      });
+      syncAccount();
+    } catch (e) {
+      if (job) API.rpc('refund_job', { p_job: job }).then((p) => { cache.set(toAcct(p)); post('account', accountState()); }).catch(() => {});
+      post('error', { message: (e.message || 'صار خطأ') + ' — رجّعنا نقاطك' });
+    }
+  }
+
+  window.RiseNative = {
+    analyse, process, account: syncAccount,
+    signOut: async () => { if (API) await API.signOut(); cache.set(null); post('account', accountState()); }
+  };
+
+  if (/[?&]auth=1/.test(location.search)) document.body.classList.add('auth');
+  const g = document.getElementById('g'), em = document.getElementById('e'), msg = document.getElementById('msg');
+  if (g) g.onclick = () => { if (API) API.signInWith('google', location.origin + '/native.html?auth=1'); };
+  if (em) em.onclick = async () => {
+    const v = document.getElementById('email').value.trim();
+    if (!v || !API) return;
+    try { await API.signInEmail(v, location.origin + '/native.html?auth=1'); msg.textContent = 'أرسلنا رابط الدخول لبريدك.'; }
+    catch (e) { msg.textContent = e.message || 'تعذّر الإرسال'; }
+  };
+  syncAccount().then(() => post('ready', {}));
+})();

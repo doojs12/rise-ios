@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rise</title>
+<style>
+body{margin:0;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 32px) 24px 24px}
+h1{font-size:32px;margin:0 0 8px}p{color:#aaa;line-height:1.6}
+button{display:block;width:100%;padding:16px;margin:14px 0;border-radius:999px;border:1px solid #444;background:#1c1c1e;color:#fff;font-size:17px;font-weight:600}
+button.primary{background:#fff;color:#000;border-color:#fff}
+input{width:100%;box-sizing:border-box;padding:16px;border-radius:18px;border:1px solid #444;background:#1c1c1e;color:#fff;font-size:17px}
+#auth{display:none}body.auth #auth{display:block}
+</style></head><body>
+<div id="auth">
+<h1>تسجيل الدخول</h1>
+<p>سجّل دخولك عشان توصلك نقاطك الأسبوعية المجانية.</p>
+<button class="primary" id="g">المتابعة عبر Google</button>
+<input id="email" type="email" placeholder="you@email.com" autocomplete="email">
+<button id="e">أرسل لي رابط الدخول</button>
+<p id="msg"></p>
+</div>
+<script src="assets/config.js"></script>
+<script src="assets/backend.js"></script>
+<script src="assets/vendor/mp4-muxer.min.js"></script>
+<script src="assets/convert.js"></script>
+<script src="assets/engine.js"></script>
+<script src="assets/native-bridge.js"></script>
+</body></html>
