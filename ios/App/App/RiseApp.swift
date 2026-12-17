@@ -145,9 +145,10 @@ struct RecentItem: Codable, Identifiable {
 final class BridgeSchemeHandler: NSObject, WKURLSchemeHandler {
     static let shared = BridgeSchemeHandler()
     weak var bridge: Bridge?
-    func serve(_ task: WKURLSchemeTask) {
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         bridge?.serve(task)
     }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
 final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
