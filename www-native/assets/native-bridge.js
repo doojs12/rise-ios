@@ -27,13 +27,24 @@
       videos: a.videos || 0, bytes: a.bytes || 0, isAdmin: !!a.isAdmin };
   }
   async function syncAccount() {
+    if (syncing) return; syncing = true;
+    try { await syncAccountInner(); } finally { syncing = false; }
+  }
+  async function syncAccountInner() {
+    post('account', accountState());  // cached state immediately, never hang UI
     if (API && API.signedIn()) {
-      try { const p = await API.rpc('me'); if (p) cache.set(toAcct(p)); } catch {}
+      try {
+        const p = await Promise.race([
+          API.rpc('me'),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+        ]);
+        if (p) cache.set(toAcct(p));
+      } catch {}
+      post('account', accountState());
     }
-    post('account', accountState());
   }
 
-  let file = null, info = null;
+  let file = null, info = null, running = false, syncing = false;
   const fmtInfo = (i) => ({
     width: i.width || 0, height: i.height || 0, fps: i.fps || 0,
     duration: i.duration || 0, codec: i.videoCodec || '', audio: i.audio ? (i.audioCodec || '') : '',
@@ -52,7 +63,12 @@
   }
 
   async function process(method, use1080) {
+    if (running) return;
     if (!file || !info) return post('error', { message: 'اختر مقطعًا أولًا' });
+    running = true;
+    try { await processInner(method, use1080); } finally { running = false; }
+  }
+  async function processInner(method, use1080) {
     const a = accountState();
     if (!a.signedIn) return post('needSignIn', {});
     if (C.maintenance) return post('error', { message: C.maintenanceText || 'المعالجة متوقفة للصيانة، جرّب بعد قليل' });
@@ -78,6 +94,7 @@
         let bin = ''; const part = buf.subarray(i * CH, (i + 1) * CH);
         for (let j = 0; j < part.length; j += 32768) bin += String.fromCharCode.apply(null, part.subarray(j, j + 32768));
         post('chunk', { i, total, data: btoa(bin) });
+        if (i % 8 === 7) await new Promise(r => setTimeout(r, 0)); // let WebKit breathe
       }
       post('done', {
         size: r.blob.size, methodUsed: r.methodUsed || method, fallback: r.fallback || '',
@@ -97,7 +114,7 @@
      button with a confirmation step that calls RiseNative.deleteAccount();
      success arrives as an `accountDeleted` event plus a signed-out `account`. */
   async function deleteAccount() {
-    if (!API || !API.signedIn()) return post('error', { message: 'سجّل دخولك أولًا عشان تحذف حسابك' });
+    if (!API || !API.signedIn()) return post('error', { scope: 'account', message: 'سجّل دخولك أولًا عشان تحذف حسابك' });
     try {
       await API.rpc('delete_my_account');
       await API.signOut();
@@ -105,7 +122,7 @@
       post('account', accountState());
       post('accountDeleted', {});
     } catch (e) {
-      post('error', { message: e.message || 'تعذّر حذف الحساب، جرّب مرة ثانية أو تواصل مع الدعم' });
+      post('error', { scope: 'account', message: e.message || 'تعذّر حذف الحساب، جرّب مرة ثانية أو تواصل مع الدعم' });
     }
   }
 
@@ -116,17 +133,29 @@
       terms: 'https://risehd.pages.dev/terms',
       support: 'https://risehd.pages.dev/guide'
     },
-    signOut: async () => { if (API) await API.signOut(); cache.set(null); post('account', accountState()); }
+    signOut: async () => {
+      try { if (API) await API.signOut(); } catch {}
+      cache.set(null); post('account', accountState());
+    }
   };
 
   if (/[?&]auth=1/.test(location.search)) document.body.classList.add('auth');
   const g = document.getElementById('g'), em = document.getElementById('e'), msg = document.getElementById('msg');
-  if (g) g.onclick = () => { if (API) API.signInWith('google', location.origin + '/native.html?auth=1'); };
+  const authErr = sessionStorage.getItem('rise.authError');
+  if (authErr && msg) { msg.textContent = authErr; sessionStorage.removeItem('rise.authError'); }
+  if (g) g.onclick = () => {
+    if (!API) { msg.textContent = 'تعذّر الاتصال بالخادم، جرّب بعد قليل'; return; }
+    g.disabled = true; g.textContent = 'جاري التحويل إلى Google…';
+    API.signInWith('google', 'risehd://auth');
+  };
   if (em) em.onclick = async () => {
     const v = document.getElementById('email').value.trim();
-    if (!v || !API) return;
-    try { await API.signInEmail(v, location.origin + '/native.html?auth=1'); msg.textContent = 'أرسلنا رابط الدخول لبريدك.'; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { msg.textContent = 'اكتب بريدًا صحيحًا أولًا'; return; }
+    if (!API) { msg.textContent = 'تعذّر الاتصال بالخادم، جرّب بعد قليل'; return; }
+    em.disabled = true; em.textContent = 'جاري الإرسال…';
+    try { await API.signInEmail(v, 'risehd://auth'); msg.textContent = 'أرسلنا رابط الدخول لبريدك — افتحه من نفس الجهاز.'; }
     catch (e) { msg.textContent = e.message || 'تعذّر الإرسال'; }
+    finally { em.disabled = false; em.textContent = 'أرسل لي رابط الدخول'; }
   };
   syncAccount().then(() => post('ready', {}));
 })();

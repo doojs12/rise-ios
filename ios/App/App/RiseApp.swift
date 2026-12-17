@@ -172,8 +172,12 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
 
     var inputURL: URL?
     var inputName = "video.mp4"
-    private var chunks: [Int: Data] = [:]
     private var chunkTotal = 0
+    private var chunkReceived = 0
+    private var chunkHandle: FileHandle?
+    private var chunkTmp: URL?
+    private var analyseTimer: Timer?
+    private var processTimer: Timer?
     let webView: WKWebView
 
     override init() {
@@ -232,39 +236,86 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     func loadBridge() {
         webView.load(URLRequest(url: URL(string: "capacitor://localhost/native.html")!))
     }
-    func js(_ code: String) { webView.evaluateJavaScript(code, completionHandler: nil) }
+    func js(_ code: String) {
+        webView.evaluateJavaScript(code) { [weak self] _, err in
+            if err != nil { self?.loadBridge() }  // bridge page died: reload it
+        }
+    }
+    func handleAuthURL(_ url: URL) {
+        // risehd://auth#access_token=... from Google / email link
+        var target = "capacitor://localhost/native.html?auth=1"
+        if let q = url.query, !q.isEmpty { target += "&" + q }
+        if let f = url.fragment, !f.isEmpty { target += "#" + f }
+        if let u = URL(string: target) { webView.load(URLRequest(url: u)) }
+        showAuth = false
+    }
     func refreshAccount() { js("RiseNative.account()") }
     func signOut() { js("RiseNative.signOut()") }
     func deleteAccount() { js("RiseNative.deleteAccount()") }
 
     func analyse(url: URL, name: String) {
+        if busy { return }
         inputURL = url; inputName = name
         info = nil; resultURL = nil; resultNote = ""; inlineError = nil
         analysing = true
+        analyseTimer?.invalidate()
+        analyseTimer = Timer.scheduledTimer(withTimeInterval: 90, repeats: false) { [weak self] _ in
+            guard let self, self.analysing else { return }
+            self.analysing = false
+            self.inlineError = "طوّل فحص المقطع — جرّب مقطعًا أصغر أو أعد المحاولة"
+            self.loadBridge()
+        }
         makeThumb(url)
         let safe = name.replacingOccurrences(of: "'", with: "")
         js("RiseNative.analyse('\(safe)')")
     }
     func process(method: String, use1080: Bool) {
+        if busy || analysing { return }
         busy = true; progressPct = 0; progressStep = "جاري التجهيز…"; inlineError = nil
-        chunks = [:]; chunkTotal = 0
+        chunkTotal = 0; chunkReceived = 0
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rise-out-\(UUID().uuidString).mp4")
+        FileManager.default.createFile(atPath: tmp.path, contents: nil)
+        chunkTmp = tmp
+        chunkHandle = try? FileHandle(forWritingTo: tmp)
+        armProcessWatchdog()
         js("RiseNative.process('\(method)', \(use1080))")
+    }
+
+    func armProcessWatchdog() {
+        processTimer?.invalidate()
+        processTimer = Timer.scheduledTimer(withTimeInterval: 240, repeats: false) { [weak self] _ in
+            guard let self, self.busy else { return }
+            self.busy = false
+            self.inlineError = "طوّل التجهيز وانقطع — نقاطك ترجع تلقائيًا إن خُصمت، جرّب مرة ثانية"
+            self.loadBridge()
+        }
     }
 
     // Serve bundled www/ over capacitor:// and the picked video over risefile://
     func serve(_ task: WKURLSchemeTask) {
         guard let url = task.request.url else { task.didFailWithError(URLError(.badURL)); return }
         if url.scheme == "risefile" {
-            guard let f = inputURL, let data = try? Data(contentsOf: f) else {
+            // Stream in slices: loading a multi-GB clip into RAM crashes the app.
+            guard let f = inputURL, let handle = try? FileHandle(forReadingFrom: f),
+                  let size = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.size] as? NSNumber else {
                 task.didFailWithError(URLError(.fileDoesNotExist)); return
             }
-            task.didReceive(URLResponse(url: url, mimeType: "video/mp4", expectedContentLength: data.count, textEncodingName: nil))
-            task.didReceive(data); task.didFinish(); return
+            task.didReceive(URLResponse(url: url, mimeType: "video/mp4",
+                                        expectedContentLength: size.intValue, textEncodingName: nil))
+            while true {
+                let chunk = handle.readData(ofLength: 4 * 1024 * 1024)
+                if chunk.isEmpty { break }
+                task.didReceive(chunk)
+            }
+            try? handle.close()
+            task.didFinish(); return
         }
         var path = url.path
         if path.isEmpty || path == "/" { path = "/native.html" }
         let rel = String(path.dropFirst())
-        guard let base = Bundle.main.resourceURL?.appendingPathComponent("public"),
+        guard !rel.contains(".."),
+              let base = Bundle.main.resourceURL?.appendingPathComponent("public"),
               let data = try? Data(contentsOf: base.appendingPathComponent(rel)) else {
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }
@@ -319,26 +370,43 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
                 i.already = body["already"] as? Bool ?? false
                 self.info = i
                 self.analysing = false
+                self.analyseTimer?.invalidate()
             case "progress":
                 self.progressStep = body["step"] as? String ?? ""
                 self.progressPct = body["pct"] as? Int ?? 0
+                if self.busy { self.armProcessWatchdog() }
             case "chunk":
-                if let idx = body["i"] as? Int, let total = body["total"] as? Int,
+                if let total = body["total"] as? Int,
                    let b64 = body["data"] as? String, let d = Data(base64Encoded: b64) {
-                    self.chunks[idx] = d; self.chunkTotal = total
+                    self.chunkTotal = total
+                    self.chunkHandle?.write(d)   // stream to disk, never hold the file in RAM
+                    self.chunkReceived += 1
                 }
             case "done":
                 self.busy = false; self.progressPct = 100; self.inlineError = nil
-                var data = Data()
-                for i in 0..<self.chunkTotal { if let d = self.chunks[i] { data.append(d) } }
-                self.chunks = [:]
+                self.processTimer?.invalidate()
+                try? self.chunkHandle?.close(); self.chunkHandle = nil
+                let expected = (body["size"] as? NSNumber)?.intValue ?? 0
+                let got = self.chunkTmp.flatMap {
+                    (try? FileManager.default.attributesOfItem(atPath: $0.path))?[.size] as? NSNumber
+                }?.intValue ?? 0
+                guard self.chunkTotal > 0, self.chunkReceived == self.chunkTotal,
+                      expected == 0 || got == expected, let tmp = self.chunkTmp else {
+                    self.inlineError = "وصل الملف ناقصًا — جرّب التجهيز مرة ثانية"
+                    return
+                }
                 let base = (self.inputName as NSString).deletingPathExtension
-                let name = base + "_rise.mp4"
+                let stamp = Int(Date().timeIntervalSince1970)
+                let name = base + "_rise_\(stamp).mp4"
                 let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                     .appendingPathComponent("Recent", isDirectory: true)
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let out = dir.appendingPathComponent(name)
-                try? data.write(to: out)
+                do { try FileManager.default.moveItem(at: tmp, to: out) }
+                catch {
+                    self.inlineError = "تعذّر حفظ النتيجة على الجهاز — تأكد من المساحة المتاحة"
+                    return
+                }
                 self.resultURL = out
                 var note = "جاهز ✓ احفظه في الملفات ثم ارفعه من TikTok Studio، وانشره زي ما هو."
                 if let fb = body["fallback"] as? String, !fb.isEmpty {
@@ -350,15 +418,22 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
                 self.resultNote = note
                 let res = self.info.map { "\($0.width)×\($0.height)" } ?? ""
                 self.recent.insert(RecentItem(id: UUID().uuidString, name: name,
-                    size: Double(data.count), res: res, ts: Date().timeIntervalSince1970), at: 0)
+                    size: Double(got), res: res, ts: Date().timeIntervalSince1970), at: 0)
+                for old in self.recent.dropFirst(8) {
+                    try? FileManager.default.removeItem(at: self.recentURL(old))
+                }
                 self.recent = Array(self.recent.prefix(8))
                 self.saveRecent(); self.refreshAccount()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             case "needSignIn":
                 self.busy = false; self.analysing = false; self.showAuth = true
+                self.processTimer?.invalidate()
             case "error":
                 self.busy = false; self.analysing = false
-                self.inlineError = body["message"] as? String ?? "صار خطأ"
+                self.analyseTimer?.invalidate(); self.processTimer?.invalidate()
+                let msg = body["message"] as? String ?? "صار خطأ"
+                if body["scope"] as? String == "account" { self.alertText = msg }
+                else { self.inlineError = msg }
             case "accountDeleted":
                 self.account = AccountState(); self.showAuth = false
                 self.alertText = "انحذف حسابك وبياناتك."
@@ -370,7 +445,10 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     private var recentKey: String { "rise.recent.v1" }
     func loadRecent() {
         if let d = UserDefaults.standard.data(forKey: recentKey),
-           let list = try? JSONDecoder().decode([RecentItem].self, from: d) { recent = list }
+           let list = try? JSONDecoder().decode([RecentItem].self, from: d) {
+            recent = list.filter { FileManager.default.fileExists(atPath: recentURL($0).path) }
+            if recent.count != list.count { saveRecent() }
+        }
     }
     func saveRecent() {
         if let d = try? JSONEncoder().encode(recent) { UserDefaults.standard.set(d, forKey: recentKey) }
@@ -394,7 +472,15 @@ struct BridgeWebView: UIViewRepresentable {
 struct AuthWebView: UIViewRepresentable {
     let bridge: Bridge
     func makeUIView(context: Context) -> WKWebView {
-        bridge.webView.load(URLRequest(url: URL(string: "capacitor://localhost/native.html?auth=1")!))
+        // Show the auth form without reloading: a reload would wipe the
+        // picked clip from the engine bridge.
+        bridge.webView.evaluateJavaScript(
+            "document.body.classList.add('auth')") { _, err in
+            if err != nil {
+                bridge.webView.load(URLRequest(
+                    url: URL(string: "capacitor://localhost/native.html?auth=1")!))
+            }
+        }
         return bridge.webView
     }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
@@ -480,6 +566,9 @@ struct RootView: View {
             }
             .tint(riseGreen)
         }
+        .onOpenURL { url in
+            if url.scheme == "risehd" { bridge.handleAuthURL(url) }
+        }
         .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
         .dynamicTypeSize(.xSmall ... .accessibility2)
@@ -499,7 +588,18 @@ struct RootView: View {
                 .accessibilityLabel("إغلاق تسجيل الدخول")
             }
             .environment(\.layoutDirection, .rightToLeft)
-            .onDisappear { bridge.loadBridge(); bridge.refreshAccount() }
+            .onDisappear {
+                bridge.js("document.body.classList.remove('auth')")
+                bridge.refreshAccount()
+                // OAuth navigation may have wiped the picked clip from JS:
+                // re-analyse it so processing works right after sign-in.
+                if let u = bridge.inputURL, !bridge.busy {
+                    let name = bridge.inputName
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        bridge.analyse(url: u, name: name)
+                    }
+                }
+            }
         }
         .alert("تنبيه", isPresented: Binding(
             get: { bridge.alertText != nil },
@@ -565,7 +665,7 @@ struct MainView: View {
         .refreshable { bridge.refreshAccount() }
         .scrollContentBackground(.hidden)
         .background { dynamicBG }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.movie, .video]) { res in
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.movie, .video, .mpeg4Movie, .quickTimeMovie]) { res in
             if case .success(let url) = res { importFile(url) }
         }
         .sheet(isPresented: $sharing) {
@@ -615,7 +715,7 @@ struct MainView: View {
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 1 }
                 } label: {
-                    Image(systemName: "bell")
+                    Image(systemName: "book.fill")
                         .foregroundStyle(.white)
                         .frame(width: 48, height: 48)
                         .glassSurface(Circle())
@@ -627,7 +727,7 @@ struct MainView: View {
             // Segmented glass pill: مقاطعي / التقدم
             GlassGroup(spacing: 0) {
                 HStack(spacing: 0) {
-                    segment("مقاطعي", active: true) {}
+                    segment("مقاطعي", active: true) { haptic() }
                     segment("التقدم", active: false) {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 3 }
                     }
@@ -639,6 +739,7 @@ struct MainView: View {
 
             clipCard
             balanceRow
+            qualityCard
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
@@ -758,6 +859,15 @@ struct MainView: View {
                     Text("مقطعًا").font(.headline).foregroundStyle(riseMuted)
                 }
                 Spacer(minLength: 0)
+                Button { withAnimation { hideBalance.toggle() } } label: {
+                    Image(systemName: hideBalance ? "eye.slash" : "eye")
+                        .foregroundStyle(riseMuted)
+                        .frame(width: 44, height: 44)
+                        .glassSurface(Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(hideBalance ? "إظهار الرصيد" : "إخفاء الرصيد")
                 Text(bridge.account.plan.capitalized)
                     .font(.caption.weight(.semibold)).foregroundStyle(.primary)
                     .padding(.horizontal, 10).padding(.vertical, 4)
@@ -927,7 +1037,7 @@ struct MainView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 14)
-        .padding(.bottom, 28)
+        .padding(.bottom, 110)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.97),
                     in: UnevenRoundedRectangle(
@@ -1295,7 +1405,7 @@ struct MainView: View {
     func importFile(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(url.lastPathComponent)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
         try? FileManager.default.removeItem(at: tmp)
         do {
             try FileManager.default.copyItem(at: url, to: tmp)
@@ -1465,7 +1575,7 @@ struct HomeView: View {
                       systemImage: "lock.shield.fill")
                     .font(.footnote).foregroundStyle(riseMuted)
             }
-            .padding(20)
+            .padding(20).padding(.bottom, 90)
         }
         .refreshable { bridge.refreshAccount() }
         .background(LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
@@ -1555,7 +1665,7 @@ struct GuideView: View {
                         .contentShape(Capsule())
                 }.buttonStyle(.plain)
             }
-            .padding(20)
+            .padding(20).padding(.bottom, 90)
         }
         .background(LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .foregroundStyle(.primary)
@@ -1633,7 +1743,7 @@ struct AccountView: View {
                 Text("Rise \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") — التجهيز كله على جهازك، ومقطعك ما ينرفع لأي سيرفر.")
                     .font(.footnote).foregroundStyle(riseMuted)
             }
-            .padding(20)
+            .padding(20).padding(.bottom, 90)
         }
         .background(LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .foregroundStyle(.primary)
