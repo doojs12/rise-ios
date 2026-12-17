@@ -4,16 +4,16 @@ import UniformTypeIdentifiers
 
 // MARK: - Liquid Glass helpers (real iOS 26 glass, material fallback before)
 
-// Approved colour mapping (calmer take): the old black hero is now a soft
-// mint green, the old blue elements are white, the old white sheet is black.
-let riseGreen = Color(red: 0.42, green: 0.82, blue: 0.60)
-let riseGreenDeep = Color(red: 0.24, green: 0.66, blue: 0.45)
-let riseHeroTop = Color(red: 0.72, green: 0.93, blue: 0.80)
-let riseHeroBottom = Color(red: 0.58, green: 0.88, blue: 0.71)
+// Approved colour mapping: calm blue hero and accents, white elements,
+// black sheet and dark screens. (Names kept from the previous palette.)
+let riseGreen = Color(red: 0.30, green: 0.58, blue: 0.96)
+let riseGreenDeep = Color(red: 0.12, green: 0.40, blue: 0.86)
+let riseHeroTop = Color(red: 0.74, green: 0.87, blue: 1.00)
+let riseHeroBottom = Color(red: 0.55, green: 0.75, blue: 0.98)
 let riseInk = Color(white: 0.07)
 // Secondary text on the black sheet / dark screens.
 let riseMuted = Color(white: 0.68)
-// Secondary text on white or mint surfaces.
+// Secondary text on white or blue surfaces.
 let riseMutedDark = Color(white: 0.34)
 func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
     UIImpactFeedbackGenerator(style: style).impactOccurred()
@@ -455,7 +455,7 @@ struct RootView: View {
     }
 }
 
-// MARK: - Main (mint hero + white quality card + black sheet)
+// MARK: - Main (blue hero + white quality card + black sheet)
 
 /// Small glossy white rings — decoration only, sized to sit inside the hero
 /// instead of swallowing the screen.
