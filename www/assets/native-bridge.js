@@ -27,10 +27,17 @@
       videos: a.videos || 0, bytes: a.bytes || 0, isAdmin: !!a.isAdmin };
   }
   async function syncAccount() {
+    post('account', accountState());  // cached state immediately, never hang UI
     if (API && API.signedIn()) {
-      try { const p = await API.rpc('me'); if (p) cache.set(toAcct(p)); } catch {}
+      try {
+        const p = await Promise.race([
+          API.rpc('me'),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+        ]);
+        if (p) cache.set(toAcct(p));
+      } catch {}
+      post('account', accountState());
     }
-    post('account', accountState());
   }
 
   let file = null, info = null;

@@ -9,12 +9,12 @@ import CoreImage
 // Site identity (risehd.pages.dev / dune.css): black ground, rose "sand"
 // accent #d98aa0, light #f2c4cf, deep #a8506d, warm muted text, white pills,
 // dark warm cards with a hairline. (Names kept from the previous palette.)
-let riseGreen = Color(red: 0.85, green: 0.35, blue: 0.75)          // pink-purple accent
-let riseGreenDeep = Color(red: 0.45, green: 0.20, blue: 0.85)
-let riseSandLight = Color(red: 0.98, green: 0.80, blue: 0.92)       // pale pink
+let riseGreen = Color(red: 0.16, green: 0.42, blue: 0.95)          // calm deep-blue accent
+let riseGreenDeep = Color(red: 0.05, green: 0.18, blue: 0.55)
+let riseSandLight = Color(red: 0.65, green: 0.78, blue: 1.0)        // pale blue
 let riseHeroTop = Color.black
-let riseHeroBottom = Color(red: 0.05, green: 0.04, blue: 0.07)  // near-black ground
-let riseCard = Color(red: 0.12, green: 0.09, blue: 0.16)
+let riseHeroBottom = Color(red: 0.03, green: 0.04, blue: 0.07)  // near-black navy ground
+let riseCard = Color(red: 0.07, green: 0.09, blue: 0.14)
 let riseInk = Color.white
 // Secondary text on dark surfaces (site --muted).
 let riseMuted = Color.white.opacity(0.65)
@@ -158,7 +158,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
     @Published var showAuth = false
     @Published var recent: [RecentItem] = []
     @Published var thumb: UIImage?
-    @Published var bgColors: [Color] = [Color(red:0.55,green:0.25,blue:0.65), Color(red:0.95,green:0.55,blue:0.75), Color(red:0.08,green:0.05,blue:0.12)]
+    @Published var bgColors: [Color] = [Color(red:0.04,green:0.10,blue:0.28), Color(red:0.06,green:0.16,blue:0.38), Color(red:0.02,green:0.03,blue:0.06)]
 
     var inputURL: URL?
     var inputName = "video.mp4"
@@ -198,7 +198,9 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
                 let f = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: ci, kCIInputExtentKey: CIVector(cgRect: rect)])!
                 var px = [UInt8](repeating: 0, count: 4)
                 CIContext().render(f.outputImage!, toBitmap: &px, rowBytes: 4, bounds: CGRect(x:0,y:0,width:1,height:1), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-                return Color(red: Double(px[0])/255, green: Double(px[1])/255, blue: Double(px[2])/255)
+                let r=Double(px[0])/255, g=Double(px[1])/255, b=Double(px[2])/255
+                let grey=(r+g+b)/3  // desaturate + darken for a calm backdrop
+                return Color(red: (r*0.55+grey*0.45)*0.55, green: (g*0.55+grey*0.45)*0.55, blue: (b*0.55+grey*0.45)*0.6)
             }
             let w = CGFloat(cg.width), h = CGFloat(cg.height)
             let top = avg(CGRect(x:0,y:h/2,width:w,height:h/2))
@@ -394,6 +396,39 @@ func fmtDur(_ s: Double) -> String {
     let t = Int(s.rounded()); return "\(t / 60):\(String(format: "%02d", t % 60))"
 }
 
+struct RecentThumb: View {
+    let url: URL
+    @State private var img: UIImage?
+    var body: some View {
+        ZStack {
+            if let img {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                LinearGradient(colors: [riseGreen, riseGreenDeep],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            Image(systemName: "play.fill").font(.caption).foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.5), radius: 4)
+        }
+        .frame(width: 64, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .task {
+            let u = url
+            let thumb = await Task.detached(priority: .utility) { () -> UIImage? in
+                let gen = AVAssetImageGenerator(asset: AVURLAsset(url: u))
+                gen.appliesPreferredTrackTransform = true
+                gen.maximumSize = CGSize(width: 192, height: 192)
+                guard let cg = try? gen.copyCGImage(
+                    at: CMTime(seconds: 0.5, preferredTimescale: 600), actualTime: nil)
+                else { return nil }
+                return UIImage(cgImage: cg)
+            }.value
+            img = thumb
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -492,17 +527,18 @@ struct RootView: View {
         }
         .padding(6)
         .background {
-            if #available(iOS 26.0, *) {
-                Color.clear.glassEffect(.regular.tint(Color.black.opacity(0.55)),
-                                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            } else {
+            ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.black.opacity(0.75))
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
+                    .fill(Color(red: 0.10, green: 0.12, blue: 0.18).opacity(0.92))
+                if #available(iOS 26.0, *) {
+                    Color.clear.glassEffect(.regular,
+                                            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
             }
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
         }
-        .shadow(color: .black.opacity(0.10), radius: 18, y: 6)
+        .shadow(color: .black.opacity(0.45), radius: 18, y: 6)
         }
     }
 }
@@ -575,13 +611,13 @@ struct MainView: View {
     // MARK: Black hero (compact)
 
     // Background colour follows the picked clip: blurred thumbnail over a
-    // gradient of its own average colours (default pink/purple like reference).
+    // gradient of its own average colours (default calm navy).
     var dynamicBG: some View {
         ZStack {
             LinearGradient(colors: bridge.bgColors, startPoint: .top, endPoint: .bottom)
             if let t = bridge.thumb {
                 Image(uiImage: t).resizable().scaledToFill()
-                    .blur(radius: 60).opacity(0.75)
+                    .blur(radius: 60).opacity(0.55)
             }
             LinearGradient(colors: [.clear, Color.black.opacity(0.55), riseHeroBottom],
                            startPoint: .init(x: 0.5, y: 0.35), endPoint: .bottom)
@@ -664,13 +700,13 @@ struct MainView: View {
                     if let t = bridge.thumb {
                         Image(uiImage: t).resizable().scaledToFill()
                     } else {
-                        LinearGradient(colors: [Color(red:0.98,green:0.65,blue:0.80),
-                                                Color(red:0.75,green:0.35,blue:0.85),
-                                                Color(red:0.35,green:0.15,blue:0.65)],
+                        LinearGradient(colors: [Color(red:0.10,green:0.28,blue:0.62),
+                                                Color(red:0.05,green:0.16,blue:0.42),
+                                                Color(red:0.02,green:0.05,blue:0.16)],
                                        startPoint: .top, endPoint: .bottom)
                     }
                 }
-                .frame(height: 340)
+                .frame(height: 300)
                 .clipped()
                 LinearGradient(colors: [.clear, Color.black.opacity(0.45)],
                                startPoint: .center, endPoint: .bottom)
@@ -693,11 +729,11 @@ struct MainView: View {
                         .font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                     HStack(spacing: 14) {
                         Label(bridge.info.map { "\($0.width)×\($0.height)" } ?? "4K",
-                              systemImage: "clock")
+                              systemImage: "rectangle.inset.filled")
                         Label(bridge.info.map { "\(Int($0.fps.rounded()))fps" } ?? "120fps",
-                              systemImage: "star.fill")
-                        Label(bridge.info.map { fmtDur($0.duration) } ?? "16",
-                              systemImage: "film")
+                              systemImage: "gauge.with.dots.needle.67percent")
+                        Label(bridge.info.map { fmtDur($0.duration) } ?? "—",
+                              systemImage: "clock")
                     }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     HStack {
@@ -713,7 +749,7 @@ struct MainView: View {
                     }
                 }
                 .padding(18)
-                .frame(height: 340)
+                .frame(height: 300)
             }
             .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous)
@@ -895,6 +931,12 @@ struct MainView: View {
 
             HStack {
                 Text("آخر المقاطع").font(.title3.weight(.bold))
+                if !bridge.recent.isEmpty {
+                    Text("\(bridge.recent.count)")
+                        .font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 9).padding(.vertical, 3)
+                        .glassSurface(Capsule(), tint: riseGreen, interactive: false)
+                }
                 Spacer()
                 if filteredRecent.count > 3 {
                     Button {
@@ -918,7 +960,7 @@ struct MainView: View {
         .padding(.top, 14)
         .padding(.bottom, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(riseHeroBottom.opacity(0.92),
+        .background(Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.97),
                     in: UnevenRoundedRectangle(
                         cornerRadii: .init(topLeading: 28, bottomLeading: 0,
                                            bottomTrailing: 0, topTrailing: 28),
@@ -971,8 +1013,10 @@ struct MainView: View {
         Group {
             if filteredRecent.isEmpty {
                 VStack(spacing: 8) {
-                    Image(systemName: "film.stack").font(.system(size: 30, weight: .light))
-                        .foregroundStyle(riseGreen)
+                    Image(systemName: "film.stack").font(.system(size: 26, weight: .light))
+                        .foregroundStyle(riseSandLight)
+                        .frame(width: 64, height: 64)
+                        .glassSurface(Circle(), tint: riseGreen.opacity(0.35), interactive: false)
                     Text(bridge.recent.isEmpty ? "ما جهّزت شيء بعد" : "ما فيه مقاطع بهالفترة")
                         .font(.headline)
                     Text(bridge.recent.isEmpty
@@ -1007,13 +1051,7 @@ struct MainView: View {
         HStack(spacing: 12) {
             Button { shareItem = item } label: {
                 HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(LinearGradient(colors: [riseGreen, riseGreenDeep],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 64, height: 44)
-                        Image(systemName: "play.fill").font(.subheadline).foregroundStyle(.white)
-                    }
+                    RecentThumb(url: bridge.recentURL(item))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                             .truncationMode(.middle)
@@ -1368,7 +1406,7 @@ struct HomeView: View {
             }
             .padding(20)
         }
-        .background(riseHeroBottom)
+        .background(LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .foregroundStyle(.primary)
     }
 
@@ -1446,7 +1484,7 @@ struct GuideView: View {
             }
             .padding(20)
         }
-        .background(riseHeroBottom)
+        .background(LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .foregroundStyle(.primary)
     }
 }
@@ -1538,7 +1576,7 @@ struct AccountView: View {
             }
             .padding(20)
         }
-        .background(riseHeroBottom)
+        .background(LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .foregroundStyle(.primary)
         .onAppear { bridge.refreshAccount() }
         .confirmationDialog("تسجيل الخروج؟", isPresented: $confirmSignOut, titleVisibility: .visible) {
