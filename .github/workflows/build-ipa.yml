@@ -56,3 +56,48 @@ jobs:
         with:
           name: Rise-unsigned-ipa
           path: Rise-unsigned.ipa
+
+      - name: Build for simulator
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Simulator screenshots (all screens)
+        run: |
+          set -e
+          mkdir -p shots
+          APP_PATH=$(find build-sim/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
+          echo "Sim app: $APP_PATH"
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F]{8}-[0-9A-F-]{27,}" | head -1)
+          echo "Device: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP_PATH"
+          shot() {
+            xcrun simctl terminate "$UDID" com.risehd.app || true
+            xcrun simctl launch "$UDID" com.risehd.app $2
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+            echo "shot $1"
+          }
+          shot 01-home ""
+          shot 02-guide "-riseTab 1"
+          shot 03-account "-riseTab 2"
+          shot 04-overview "-riseTab 3"
+          shot 05-auth "-riseAuth 1"
+          ls -lh shots
+
+      - name: Upload simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshots
+          path: shots/

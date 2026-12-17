@@ -114,6 +114,16 @@ extension View {
     func secondaryGlass() -> some View { modifier(SecondaryButtonStyle()) }
 }
 
+/// Visible press feedback for the big clip card / choose button.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
 // MARK: - Models
 
 struct AccountState: Equatable {
@@ -166,6 +176,8 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     @Published var alertText: String?
     @Published var inlineError: String?   // engine/bridge errors, shown as a card in the sheet
     @Published var showAuth = false
+    @Published var authMsg = ""
+    @Published var authBusy = false
     @Published var recent: [RecentItem] = []
     @Published var thumb: UIImage?
     @Published var bgColors: [Color] = [Color(red:0.04,green:0.10,blue:0.28), Color(red:0.06,green:0.16,blue:0.38), Color(red:0.02,green:0.03,blue:0.06)]
@@ -250,6 +262,15 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
         showAuth = false
     }
     func refreshAccount() { js("RiseNative.account()") }
+    func signInGoogle() { authBusy = true; authMsg = "جاري التحويل إلى Google…"; js("RiseNative.signInGoogle()") }
+    func signInEmail(_ email: String) {
+        authBusy = true; authMsg = "جاري إرسال رابط الدخول…"
+        let safe = email.replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "\\", with: "")
+        js("RiseNative.signInEmail('\(safe)')")
+    }
+    func cancelAnalyse() {
+        analysing = false; analyseTimer?.invalidate()
+    }
     func signOut() { js("RiseNative.signOut()") }
     func deleteAccount() { js("RiseNative.deleteAccount()") }
 
@@ -303,13 +324,18 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
             }
             task.didReceive(URLResponse(url: url, mimeType: "video/mp4",
                                         expectedContentLength: size.intValue, textEncodingName: nil))
-            while true {
-                let chunk = handle.readData(ofLength: 4 * 1024 * 1024)
-                if chunk.isEmpty { break }
-                task.didReceive(chunk)
+            // Stream off the main thread: a synchronous read loop froze the
+            // whole UI (taps stopped responding) on large clips.
+            DispatchQueue.global(qos: .userInitiated).async {
+                while true {
+                    let chunk = handle.readData(ofLength: 4 * 1024 * 1024)
+                    if chunk.isEmpty { break }
+                    DispatchQueue.main.sync { task.didReceive(chunk) }
+                }
+                try? handle.close()
+                DispatchQueue.main.async { task.didFinish() }
             }
-            try? handle.close()
-            task.didFinish(); return
+            return
         }
         var path = url.path
         if path.isEmpty || path == "/" { path = "/native.html" }
@@ -425,6 +451,14 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
                 self.recent = Array(self.recent.prefix(8))
                 self.saveRecent(); self.refreshAccount()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case "authURL":
+                self.authBusy = false
+                if let u = (body["url"] as? String).flatMap(URL.init(string:)) {
+                    UIApplication.shared.open(u)
+                }
+            case "authMsg":
+                self.authBusy = false
+                self.authMsg = body["message"] as? String ?? ""
             case "needSignIn":
                 self.busy = false; self.analysing = false; self.showAuth = true
                 self.processTimer?.invalidate()
@@ -469,21 +503,73 @@ struct BridgeWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { bridge.webView }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
-struct AuthWebView: UIViewRepresentable {
-    let bridge: Bridge
-    func makeUIView(context: Context) -> WKWebView {
-        // Show the auth form without reloading: a reload would wipe the
-        // picked clip from the engine bridge.
-        bridge.webView.evaluateJavaScript(
-            "document.body.classList.add('auth')") { _, err in
-            if err != nil {
-                bridge.webView.load(URLRequest(
-                    url: URL(string: "capacitor://localhost/native.html?auth=1")!))
+/// Native sign-in sheet. Previously the hidden bridge WKWebView was moved
+/// into the sheet, which could render blank / 1x1 — sign-in "did not show".
+/// The form is SwiftUI now; only the OAuth/email calls go through the bridge.
+struct AuthView: View {
+    @ObservedObject var bridge: Bridge
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom],
+                           startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.body.weight(.semibold))
+                            .foregroundStyle(.white).frame(width: 44, height: 44)
+                            .glassSurface(Circle()).contentShape(Circle())
+                    }.buttonStyle(.plain).accessibilityLabel("إغلاق تسجيل الدخول")
+                }
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.system(size: 44)).foregroundStyle(riseSandLight)
+                Text("تسجيل الدخول").font(.largeTitle.bold()).foregroundStyle(.white)
+                Text("سجّل دخولك عشان توصلك نقاطك الأسبوعية المجانية وتجهّز مقاطعك. بدون كلمة مرور.")
+                    .font(.subheadline).foregroundStyle(riseMuted)
+                Button { haptic(); bridge.signInGoogle() } label: {
+                    Label("المتابعة عبر Google", systemImage: "globe")
+                        .font(.headline).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .glassSurface(Capsule(), tint: riseGreen).contentShape(Capsule())
+                }.buttonStyle(PressableStyle()).disabled(bridge.authBusy)
+                HStack { Divider(); Text("أو").foregroundStyle(riseMuted); Divider() }
+                TextField("you@email.com", text: $email)
+                    .keyboardType(.emailAddress).textContentType(.emailAddress)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .padding(16).foregroundStyle(.white)
+                    .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false)
+                    .environment(\.layoutDirection, .leftToRight)
+                Button {
+                    let v = email.trimmingCharacters(in: .whitespaces)
+                    if v.contains("@") && v.contains(".") { haptic(); bridge.signInEmail(v) }
+                    else { bridge.authMsg = "اكتب بريدًا صحيحًا أولًا" }
+                } label: {
+                    Text("أرسل لي رابط الدخول").font(.headline).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .glassSurface(Capsule()).contentShape(Capsule())
+                }.buttonStyle(PressableStyle()).disabled(bridge.authBusy)
+                if bridge.authBusy { ProgressView().tint(riseGreen).frame(maxWidth: .infinity) }
+                if !bridge.authMsg.isEmpty {
+                    Text(bridge.authMsg).font(.subheadline).foregroundStyle(riseSandLight)
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                }
+                Spacer()
+                HStack(spacing: 18) {
+                    legal("سياسة الخصوصية", "https://risehd.pages.dev/privacy")
+                    legal("الشروط", "https://risehd.pages.dev/terms")
+                    legal("الدعم", "https://risehd.pages.dev/guide")
+                }.frame(maxWidth: .infinity)
             }
+            .padding(24)
         }
-        return bridge.webView
+        .preferredColorScheme(.dark)
     }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func legal(_ t: String, _ u: String) -> some View {
+        Button(t) { if let url = URL(string: u) { UIApplication.shared.open(url) } }
+            .font(.footnote).foregroundStyle(riseMuted).frame(minHeight: 44)
+    }
 }
 
 // MARK: - Shared bits
@@ -542,11 +628,17 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 struct RootView: View {
     @StateObject var bridge = Bridge()
-    @State private var tab = 0
+    @State private var tab: Int = {
+        // Screenshot automation: -riseTab <0...3>
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-riseTab"), i + 1 < a.count { return Int(a[i + 1]) ?? 0 }
+        return 0
+    }()
     var body: some View {
         ZStack {
             riseHeroBottom.ignoresSafeArea()
             BridgeWebView(bridge: bridge).frame(width: 1, height: 1).opacity(0.01)
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
             // Apple's native tab bar: on iOS 26 this is the real Liquid Glass
             // tab bar (merged floating glass, morphing selection) — no custom bar.
@@ -573,32 +665,22 @@ struct RootView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .dynamicTypeSize(.xSmall ... .accessibility2)
         .sheet(isPresented: $bridge.showAuth) {
-            ZStack(alignment: .topLeading) {
-                riseHeroBottom.ignoresSafeArea()
-                AuthWebView(bridge: bridge)
-                Button { bridge.showAuth = false } label: {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .glassSurface(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 16).padding(.top, 10)
-                .accessibilityLabel("إغلاق تسجيل الدخول")
-            }
-            .environment(\.layoutDirection, .rightToLeft)
-            .onDisappear {
-                bridge.js("document.body.classList.remove('auth')")
-                bridge.refreshAccount()
-                // OAuth navigation may have wiped the picked clip from JS:
-                // re-analyse it so processing works right after sign-in.
-                if let u = bridge.inputURL, !bridge.busy {
-                    let name = bridge.inputName
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        bridge.analyse(url: u, name: name)
+            AuthView(bridge: bridge)
+                .environment(\.layoutDirection, .rightToLeft)
+                .onDisappear {
+                    bridge.refreshAccount()
+                    if let u = bridge.inputURL, !bridge.busy, bridge.info == nil {
+                        let name = bridge.inputName
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                            bridge.analyse(url: u, name: name)
+                        }
                     }
                 }
+        }
+        .onAppear {
+            // Screenshot automation: -riseAuth 1 opens sign-in on launch.
+            if ProcessInfo.processInfo.arguments.contains("-riseAuth") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { bridge.showAuth = true }
             }
         }
         .alert("تنبيه", isPresented: Binding(
@@ -738,7 +820,22 @@ struct MainView: View {
             .frame(maxWidth: 300)
 
             clipCard
+            Button {
+                haptic()
+                if bridge.busy { bridge.alertText = "التجهيز شغال الحين — انتظر يخلص"; return }
+                if bridge.analysing { bridge.cancelAnalyse() }
+                picking = true
+            } label: {
+                Label(bridge.inputURL == nil ? "اختر مقطعًا من الملفات" : "غيّر المقطع",
+                      systemImage: "folder.fill")
+                    .font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .glassSurface(Capsule(), tint: riseGreen).contentShape(Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("اختر مقطعًا من الملفات")
             balanceRow
+            if !bridge.account.signedIn { SignInCard(bridge: bridge) }
             qualityCard
         }
         .padding(.horizontal, 20)
@@ -761,7 +858,12 @@ struct MainView: View {
 
     // Big clip card like the reference: image, نشط badge, title, meta, متابعة.
     var clipCard: some View {
-        Button { picking = true } label: {
+        Button {
+            haptic()
+            if bridge.busy { bridge.alertText = "التجهيز شغال الحين — انتظر يخلص أو أغلق التطبيق للإلغاء"; return }
+            if bridge.analysing { bridge.cancelAnalyse() }
+            picking = true
+        } label: {
             ZStack(alignment: .bottom) {
                 Group {
                     if let t = bridge.thumb {
@@ -824,8 +926,7 @@ struct MainView: View {
             .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
             .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .disabled(bridge.analysing || bridge.busy)
+        .buttonStyle(PressableStyle())
         .accessibilityLabel(bridge.inputURL == nil ? "اختر مقطعًا من الملفات" : "تغيير المقطع")
     }
 

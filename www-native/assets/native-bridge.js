@@ -54,8 +54,16 @@
 
   async function analyse(name) {
     try {
-      const r = await fetch('risefile://input');
-      const blob = await r.blob();
+      // fetch() does not reliably support WKURLSchemeHandler schemes in
+      // WKWebView; XMLHttpRequest does.
+      const blob = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', 'risefile://input');
+        xhr.responseType = 'blob';
+        xhr.onload = () => (xhr.status === 200 || xhr.response) ? resolve(xhr.response) : reject(new Error('تعذّر قراءة المقطع'));
+        xhr.onerror = () => reject(new Error('تعذّر قراءة المقطع من الجهاز'));
+        xhr.send();
+      });
       file = new File([blob], name || 'video.mp4', { type: 'video/mp4' });
       info = await E.analyse(file);
       post('analysed', fmtInfo(info));
@@ -128,6 +136,21 @@
 
   window.RiseNative = {
     analyse, process, account: syncAccount, deleteAccount,
+    signInGoogle: () => {
+      if (!API) return post('authMsg', { message: 'تعذّر الاتصال بالخادم، جرّب بعد قليل' });
+      // Open OAuth in Safari: navigating the hidden bridge webview would
+      // strand the user on an invisible Google page. Supabase redirects
+      // back to risehd://auth, which the app handles.
+      const url = C.supabaseUrl.replace(/\/$/, '') +
+        '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent('risehd://auth');
+      post('authURL', { url });
+    },
+    signInEmail: async (email) => {
+      if (!API) return post('authMsg', { message: 'تعذّر الاتصال بالخادم، جرّب بعد قليل' });
+      try { await API.signInEmail(email, 'risehd://auth');
+        post('authMsg', { message: 'أرسلنا رابط الدخول لبريدك — افتحه من نفس الجهاز.' }); }
+      catch (e) { post('authMsg', { message: e.message || 'تعذّر الإرسال' }); }
+    },
     legal: {
       privacy: 'https://risehd.pages.dev/privacy',
       terms: 'https://risehd.pages.dev/terms',
