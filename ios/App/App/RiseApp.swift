@@ -4,12 +4,12 @@ import UniformTypeIdentifiers
 
 // MARK: - Liquid Glass helpers (real iOS 26 glass, material fallback before)
 
-// Approved colour mapping: calm blue hero and accents, white elements,
+// Approved colour mapping: dark blue hero and accents, white elements,
 // black sheet and dark screens. (Names kept from the previous palette.)
-let riseGreen = Color(red: 0.30, green: 0.58, blue: 0.96)
-let riseGreenDeep = Color(red: 0.12, green: 0.40, blue: 0.86)
-let riseHeroTop = Color(red: 0.74, green: 0.87, blue: 1.00)
-let riseHeroBottom = Color(red: 0.55, green: 0.75, blue: 0.98)
+let riseGreen = Color(red: 0.05, green: 0.28, blue: 0.85)
+let riseGreenDeep = Color(red: 0.02, green: 0.16, blue: 0.62)
+let riseHeroTop = Color(red: 0.03, green: 0.20, blue: 0.66)
+let riseHeroBottom = Color(red: 0.01, green: 0.10, blue: 0.42)
 let riseInk = Color(white: 0.07)
 // Secondary text on the black sheet / dark screens.
 let riseMuted = Color(white: 0.68)
@@ -63,9 +63,9 @@ extension View {
 struct PrimaryButtonStyle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent).tint(riseGreen).foregroundStyle(.black)
+            content.buttonStyle(.glassProminent).tint(riseGreen).foregroundStyle(.white)
         } else {
-            content.buttonStyle(.borderedProminent).tint(riseGreen).foregroundStyle(.black)
+            content.buttonStyle(.borderedProminent).tint(riseGreen).foregroundStyle(.white)
         }
     }
 }
@@ -566,9 +566,9 @@ struct MainView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(bridge.account.signedIn && !bridge.account.name.isEmpty
                          ? "أهلًا، \(bridge.account.name)" : "أهلًا بك في Rise")
-                        .font(.headline).foregroundStyle(.black).lineLimit(1)
+                        .font(.headline).foregroundStyle(.white).lineLimit(1)
                     Text("جهّز مقطعك بجودته الأصلية")
-                        .font(.caption).foregroundStyle(Color.black.opacity(0.62)).lineLimit(1)
+                        .font(.caption).foregroundStyle(Color.white.opacity(0.62)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if bridge.account.signedIn {
@@ -606,7 +606,7 @@ struct MainView: View {
             .accessibilityLabel(bridge.inputURL == nil ? "اختر مقطعًا من الملفات"
                                                        : "تغيير المقطع، الحالي \(bridge.inputName)")
             Text("من تطبيق الملفات · H.264 أو HEVC · وفيه صوت ولو خفيف")
-                .font(.caption).foregroundStyle(Color.black.opacity(0.60))
+                .font(.caption).foregroundStyle(Color.white.opacity(0.60))
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .padding(.horizontal, 20)
@@ -618,9 +618,9 @@ struct MainView: View {
     var balanceRow: some View {
         if !bridge.accountKnown {
             HStack(spacing: 10) {
-                ProgressView().tint(.black)
+                ProgressView().tint(.white)
                 Text("جاري التحقق من حسابك…")
-                    .font(.subheadline).foregroundStyle(Color.black.opacity(0.72))
+                    .font(.subheadline).foregroundStyle(Color.white.opacity(0.72))
                 if bridge.accountSlow {
                     Button("إعادة المحاولة") { bridge.loadBridge() }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
@@ -632,17 +632,17 @@ struct MainView: View {
             .accessibilityElement(children: .combine)
         } else if bridge.account.signedIn {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("رصيدك").font(.subheadline).foregroundStyle(Color.black.opacity(0.62))
+                Text("رصيدك").font(.subheadline).foregroundStyle(Color.white.opacity(0.62))
                 Text(hideBalance ? "••"
                      : (bridge.account.credits < 0 ? "غير محدود" : "\(bridge.account.credits)"))
                     .font(.system(.largeTitle, design: .rounded).weight(.bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.white)
                 if !hideBalance && bridge.account.credits >= 0 {
-                    Text("مقطعًا").font(.headline).foregroundStyle(Color.black.opacity(0.78))
+                    Text("مقطعًا").font(.headline).foregroundStyle(Color.white.opacity(0.78))
                 }
                 Spacer(minLength: 0)
                 Text(bridge.account.plan.capitalized)
-                    .font(.caption.weight(.semibold)).foregroundStyle(riseGreen)
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .glassSurface(Capsule(), tint: .black)
             }
@@ -652,9 +652,9 @@ struct MainView: View {
         } else {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("غير مسجّل").font(.headline).foregroundStyle(.black)
+                    Text("غير مسجّل").font(.headline).foregroundStyle(.white)
                     Text("سجّل دخولك عشان توصلك نقاطك المجانية.")
-                        .font(.caption).foregroundStyle(Color.black.opacity(0.62))
+                        .font(.caption).foregroundStyle(Color.white.opacity(0.62))
                 }
                 Spacer(minLength: 0)
                 Button { bridge.showAuth = true } label: {
@@ -825,7 +825,7 @@ struct MainView: View {
                         }
                     } label: {
                         Text(pair.element).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(filter == pair.offset ? Color.black : Color.white.opacity(0.85))
+                            .foregroundStyle(Color.white.opacity(filter == pair.offset ? 1 : 0.85))
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)
                             .glassSurface(Capsule(),
@@ -1075,7 +1075,7 @@ struct MainView: View {
         } label: {
             Text(title).font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(method == m ? Color.black : Color.white.opacity(0.85))
+                .foregroundStyle(Color.white.opacity(method == m ? 1 : 0.85))
                 .glassSurface(Capsule(), tint: method == m ? riseGreen : nil)
                 .contentShape(Capsule())
         }
