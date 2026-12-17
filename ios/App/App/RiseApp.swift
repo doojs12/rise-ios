@@ -1,23 +1,25 @@
 import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
+import AVFoundation
+import CoreImage
 
 // MARK: - Liquid Glass helpers (real iOS 26 glass, material fallback before)
 
 // Site identity (risehd.pages.dev / dune.css): black ground, rose "sand"
 // accent #d98aa0, light #f2c4cf, deep #a8506d, warm muted text, white pills,
 // dark warm cards with a hairline. (Names kept from the previous palette.)
-let riseGreen = Color(red: 0.0, green: 0.478, blue: 1.0)          // system blue accent
-let riseGreenDeep = Color(red: 0.0, green: 0.35, blue: 0.85)
-let riseSandLight = Color(red: 0.88, green: 0.93, blue: 1.0)       // pale blue
+let riseGreen = Color(red: 0.85, green: 0.35, blue: 0.75)          // pink-purple accent
+let riseGreenDeep = Color(red: 0.45, green: 0.20, blue: 0.85)
+let riseSandLight = Color(red: 0.98, green: 0.80, blue: 0.92)       // pale pink
 let riseHeroTop = Color.black
-let riseHeroBottom = Color(red: 0.965, green: 0.973, blue: 0.984)  // light clean ground
-let riseCard = Color.white
-let riseInk = Color(red: 0.07, green: 0.07, blue: 0.08)
+let riseHeroBottom = Color(red: 0.05, green: 0.04, blue: 0.07)  // near-black ground
+let riseCard = Color(red: 0.12, green: 0.09, blue: 0.16)
+let riseInk = Color.white
 // Secondary text on dark surfaces (site --muted).
-let riseMuted = Color(white: 0.42)
+let riseMuted = Color.white.opacity(0.65)
 // Secondary text on white / rose surfaces.
-let riseMutedDark = Color(white: 0.34)
+let riseMutedDark = Color.white.opacity(0.7)
 func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
     UIImpactFeedbackGenerator(style: style).impactOccurred()
 }
@@ -38,10 +40,10 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
         } else {
             content
                 .background {
-                    shape.fill(tint?.opacity(0.9) ?? Color.white.opacity(0.75))
+                    shape.fill(tint?.opacity(0.9) ?? Color.white.opacity(0.14))
                         .background(.ultraThinMaterial, in: shape)
                 }
-                .overlay(shape.strokeBorder(Color.black.opacity(0.07), lineWidth: 1))
+                .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
         }
     }
 }
@@ -66,9 +68,9 @@ extension View {
 struct PrimaryButtonStyle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent).tint(riseInk).foregroundStyle(.primary)
+            content.buttonStyle(.glassProminent).tint(riseGreen).foregroundStyle(.primary)
         } else {
-            content.buttonStyle(.borderedProminent).tint(riseInk).foregroundStyle(.primary)
+            content.buttonStyle(.borderedProminent).tint(riseGreen).foregroundStyle(.primary)
         }
     }
 }
@@ -155,6 +157,8 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
     @Published var inlineError: String?   // engine/bridge errors, shown as a card in the sheet
     @Published var showAuth = false
     @Published var recent: [RecentItem] = []
+    @Published var thumb: UIImage?
+    @Published var bgColors: [Color] = [Color(red:0.55,green:0.25,blue:0.65), Color(red:0.95,green:0.55,blue:0.75), Color(red:0.08,green:0.05,blue:0.12)]
 
     var inputURL: URL?
     var inputName = "video.mp4"
@@ -172,7 +176,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
         cfg.setURLSchemeHandler(self, forURLScheme: "capacitor")
         cfg.setURLSchemeHandler(self, forURLScheme: "risefile")
         webView.isOpaque = false
-        webView.backgroundColor = .white
+        webView.backgroundColor = .black
         loadBridge()
         loadRecent()
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
@@ -180,6 +184,33 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
         }
     }
 
+    func makeThumb(_ url: URL) {
+        Task.detached(priority: .userInitiated) {
+            let asset = AVURLAsset(url: url)
+            let gen = AVAssetImageGenerator(asset: asset)
+            gen.appliesPreferredTrackTransform = true
+            gen.maximumSize = CGSize(width: 720, height: 720)
+            guard let cg = try? gen.copyCGImage(at: CMTime(seconds: 0.5, preferredTimescale: 600), actualTime: nil) else { return }
+            let img = UIImage(cgImage: cg)
+            // average colour of top/bottom halves for the dynamic background
+            func avg(_ rect: CGRect) -> Color {
+                let ci = CIImage(cgImage: cg).cropped(to: rect)
+                let f = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: ci, kCIInputExtentKey: CIVector(cgRect: rect)])!
+                var px = [UInt8](repeating: 0, count: 4)
+                CIContext().render(f.outputImage!, toBitmap: &px, rowBytes: 4, bounds: CGRect(x:0,y:0,width:1,height:1), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+                return Color(red: Double(px[0])/255, green: Double(px[1])/255, blue: Double(px[2])/255)
+            }
+            let w = CGFloat(cg.width), h = CGFloat(cg.height)
+            let top = avg(CGRect(x:0,y:h/2,width:w,height:h/2))
+            let bot = avg(CGRect(x:0,y:0,width:w,height:h/2))
+            await MainActor.run { [weak self] in
+                withAnimation(.easeInOut(duration: 0.8)) {
+                    self?.thumb = img
+                    self?.bgColors = [top, bot, Color.black]
+                }
+            }
+        }
+    }
     func loadBridge() {
         webView.load(URLRequest(url: URL(string: "capacitor://localhost/native.html")!))
     }
@@ -192,6 +223,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
         inputURL = url; inputName = name
         info = nil; resultURL = nil; resultNote = ""; inlineError = nil
         analysing = true
+        makeThumb(url)
         let safe = name.replacingOccurrences(of: "'", with: "")
         js("RiseNative.analyse('\(safe)')")
     }
@@ -396,7 +428,7 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             tabBar.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
         .dynamicTypeSize(.xSmall ... .accessibility2)
         .sheet(isPresented: $bridge.showAuth) {
@@ -443,12 +475,12 @@ struct RootView: View {
                         Image(systemName: item.1).font(.system(size: 19, weight: .semibold))
                         Text(item.2).font(.caption2.weight(.semibold)).lineLimit(1)
                     }
-                    .foregroundStyle(tab == item.0 ? riseInk : Color(red: 0.18, green: 0.18, blue: 0.18))
+                    .foregroundStyle(tab == item.0 ? Color.white : Color.white.opacity(0.65))
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background {
                         if tab == item.0 {
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(riseSandLight)
+                                .fill(riseGreen.opacity(0.85))
                         }
                     }
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -461,13 +493,13 @@ struct RootView: View {
         .padding(6)
         .background {
             if #available(iOS 26.0, *) {
-                Color.clear.glassEffect(.regular.tint(Color.white.opacity(0.88)),
+                Color.clear.glassEffect(.regular.tint(Color.black.opacity(0.55)),
                                         in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             } else {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.white.opacity(0.94))
+                    .fill(Color.black.opacity(0.75))
                     .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.08), lineWidth: 1))
+                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
             }
         }
         .shadow(color: .black.opacity(0.10), radius: 18, y: 6)
@@ -524,17 +556,13 @@ struct MainView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    hero
-                    qualityCard.padding(.horizontal, 16)
-                }
-                .padding(.bottom, 30)
-                whiteSheet.offset(y: -18)
+                hero
+                whiteSheet
             }
         }
         .refreshable { bridge.refreshAccount() }
         .scrollContentBackground(.hidden)
-        .background(riseHeroBottom.ignoresSafeArea())
+        .background { dynamicBG }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.movie, .video]) { res in
             if case .success(let url) = res { importFile(url) }
         }
@@ -546,82 +574,156 @@ struct MainView: View {
 
     // MARK: Black hero (compact)
 
-    var hero: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("تجهيز فيديوهات Rise").font(.largeTitle.bold())
-                Text("اختر فيديو واضبط الوضع، وسنجهّزه لك بجودة عالية.")
-                    .font(.subheadline).foregroundStyle(riseMuted)
+    // Background colour follows the picked clip: blurred thumbnail over a
+    // gradient of its own average colours (default pink/purple like reference).
+    var dynamicBG: some View {
+        ZStack {
+            LinearGradient(colors: bridge.bgColors, startPoint: .top, endPoint: .bottom)
+            if let t = bridge.thumb {
+                Image(uiImage: t).resizable().scaledToFill()
+                    .blur(radius: 60).opacity(0.75)
             }
-            HStack(spacing: 12) {
+            LinearGradient(colors: [.clear, Color.black.opacity(0.55), riseHeroBottom],
+                           startPoint: .init(x: 0.5, y: 0.35), endPoint: .bottom)
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.8), value: bridge.thumb != nil)
+    }
+
+    var hero: some View {
+        VStack(spacing: 18) {
+            HStack {
                 Button {
                     if bridge.account.signedIn {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 2 }
-                    } else {
-                        bridge.showAuth = true
-                    }
+                    } else { bridge.showAuth = true }
                 } label: {
                     Group {
                         if bridge.account.signedIn, let first = bridge.account.name.first {
                             Text(String(first)).font(.headline)
-                        } else {
-                            Image(systemName: "person.fill")
-                        }
+                        } else { Image(systemName: "person.fill") }
                     }
-                    .foregroundStyle(riseGreen)
-                    .frame(width: 44, height: 44)
-                    .glassSurface(Circle(), tint: .white)
+                    .foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .glassSurface(Circle(), tint: riseGreen.opacity(0.7))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(bridge.account.signedIn ? "حسابي" : "تسجيل الدخول")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(bridge.account.signedIn && !bridge.account.name.isEmpty
-                         ? "أهلًا، \(bridge.account.name)" : "أهلًا بك في Rise")
-                        .font(.headline).foregroundStyle(.primary).lineLimit(1)
-                    Text("جهّز مقطعك بجودته الأصلية")
-                        .font(.caption).foregroundStyle(riseMuted).lineLimit(1)
+                Spacer()
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 1 }
+                } label: {
+                    Image(systemName: "bell")
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .glassSurface(Circle())
                 }
-                Spacer(minLength: 0)
-                if bridge.account.signedIn {
-                    Button { hideBalance.toggle() } label: {
-                        Image(systemName: hideBalance ? "eye.slash" : "eye")
-                            .foregroundStyle(.primary)
-                            .frame(width: 44, height: 44)
-                            .glassSurface(RoundedRectangle(cornerRadius: 14, style: .continuous),
-                                          tint: .white)
+                .buttonStyle(.plain)
+                .accessibilityLabel("الدليل")
+            }
+
+            // Segmented glass pill: مقاطعي / التقدم
+            GlassGroup(spacing: 0) {
+                HStack(spacing: 0) {
+                    segment("مقاطعي", active: true) {}
+                    segment("التقدم", active: false) {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 3 }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(hideBalance ? "إظهار الرصيد" : "إخفاء الرصيد")
                 }
+                .padding(5)
+                .glassSurface(Capsule(), interactive: false)
             }
+            .frame(maxWidth: 300)
 
+            clipCard
             balanceRow
-
-            Button { picking = true } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: bridge.analysing ? "hourglass" : "film")
-                    Text(bridge.analysing ? "جاري فحص المقطع…"
-                         : (bridge.inputURL == nil ? "اختر مقطعًا" : bridge.inputName))
-                        .font(.headline).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").fontWeight(.bold)
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .contentShape(Capsule())
-            }
-            .modifier(GlassPill())
-            .disabled(bridge.analysing || bridge.busy)
-            .accessibilityLabel(bridge.inputURL == nil ? "اختر مقطعًا من الملفات"
-                                                       : "تغيير المقطع، الحالي \(bridge.inputName)")
-            Text("من تطبيق الملفات · H.264 أو HEVC · وفيه صوت ولو خفيف")
-                .font(.caption).foregroundStyle(riseMuted)
-                .frame(maxWidth: .infinity, alignment: .center)
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
-        .padding(.bottom, 14)
+        .padding(.bottom, 26)
+    }
+
+    func segment(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.semibold))
+                .foregroundStyle(active ? Color.white : Color.white.opacity(0.75))
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background { if active { Capsule().fill(Color.white.opacity(0.28)) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    // Big clip card like the reference: image, نشط badge, title, meta, متابعة.
+    var clipCard: some View {
+        Button { picking = true } label: {
+            ZStack(alignment: .bottom) {
+                Group {
+                    if let t = bridge.thumb {
+                        Image(uiImage: t).resizable().scaledToFill()
+                    } else {
+                        LinearGradient(colors: [Color(red:0.98,green:0.65,blue:0.80),
+                                                Color(red:0.75,green:0.35,blue:0.85),
+                                                Color(red:0.35,green:0.15,blue:0.65)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                }
+                .frame(height: 340)
+                .clipped()
+                LinearGradient(colors: [.clear, Color.black.opacity(0.45)],
+                               startPoint: .center, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(bridge.info == nil ? "اختر مقطعك" : "نشط")
+                            .font(.caption.weight(.bold)).foregroundStyle(.black)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(Color.white, in: Capsule())
+                        Spacer()
+                        if bridge.account.signedIn {
+                            Text(bridge.account.credits < 0 ? "∞" : "\(bridge.account.credits) نقطة")
+                                .font(.caption.weight(.bold)).foregroundStyle(.black)
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                                .background(Color.white, in: Capsule())
+                        }
+                    }
+                    Spacer()
+                    Text(bridge.analysing ? "جاري الفحص…" : "جهّز مقطعك")
+                        .font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                    HStack(spacing: 14) {
+                        Label(bridge.info.map { "\($0.width)×\($0.height)" } ?? "4K",
+                              systemImage: "clock")
+                        Label(bridge.info.map { "\(Int($0.fps.rounded()))fps" } ?? "120fps",
+                              systemImage: "star.fill")
+                        Label(bridge.info.map { fmtDur($0.duration) } ?? "16",
+                              systemImage: "film")
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    HStack {
+                        Text(bridge.inputURL == nil ? "اضغط لاختيار مقطع" : bridge.inputName)
+                            .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        HStack(spacing: 3) {
+                            Text("متابعة").font(.subheadline.weight(.semibold))
+                            Image(systemName: "chevron.left").font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(.white)
+                    }
+                }
+                .padding(18)
+                .frame(height: 340)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+            .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(bridge.analysing || bridge.busy)
+        .accessibilityLabel(bridge.inputURL == nil ? "اختر مقطعًا من الملفات" : "تغيير المقطع")
     }
 
     @ViewBuilder
@@ -654,7 +756,7 @@ struct MainView: View {
                 Text(bridge.account.plan.capitalized)
                     .font(.caption.weight(.semibold)).foregroundStyle(.primary)
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .glassSurface(Capsule(), tint: .white)
+                    .glassSurface(Capsule(), tint: riseGreen.opacity(0.55))
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(hideBalance ? "الرصيد مخفي"
@@ -776,7 +878,7 @@ struct MainView: View {
 
     var whiteSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Capsule().fill(Color.black.opacity(0.15)).frame(width: 40, height: 5)
+            Capsule().fill(Color.white.opacity(0.25)).frame(width: 40, height: 5)
                 .frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
 
@@ -816,7 +918,7 @@ struct MainView: View {
         .padding(.top, 14)
         .padding(.bottom, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(riseHeroBottom,
+        .background(riseHeroBottom.opacity(0.92),
                     in: UnevenRoundedRectangle(
                         cornerRadii: .init(topLeading: 28, bottomLeading: 0,
                                            bottomTrailing: 0, topTrailing: 28),
@@ -910,7 +1012,7 @@ struct MainView: View {
                             .fill(LinearGradient(colors: [riseGreen, riseGreenDeep],
                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
                             .frame(width: 64, height: 44)
-                        Image(systemName: "play.fill").font(.subheadline).foregroundStyle(.primary)
+                        Image(systemName: "play.fill").font(.subheadline).foregroundStyle(.white)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -1201,9 +1303,9 @@ struct MainView: View {
 struct GlassPill: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(riseInk.opacity(0.92)).interactive(), in: Capsule())
+            content.glassEffect(.regular.tint(riseGreen.opacity(0.92)).interactive(), in: Capsule())
         } else {
-            content.background(riseInk, in: Capsule())
+            content.background(riseGreen, in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
         }
     }
@@ -1378,7 +1480,7 @@ struct AccountView: View {
                             }
                             .foregroundStyle(riseGreenDeep)
                             .frame(width: 52, height: 52)
-                            .glassSurface(Circle(), tint: .white, interactive: false)
+                            .glassSurface(Circle(), tint: riseGreen.opacity(0.55), interactive: false)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(bridge.account.name.isEmpty ? "حسابي" : bridge.account.name)
                                     .font(.title3.weight(.semibold)).lineLimit(1)
