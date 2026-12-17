@@ -4,22 +4,56 @@ import UniformTypeIdentifiers
 
 // MARK: - Liquid Glass helpers (real iOS 26 glass, material fallback before)
 
-// Approved design: black hero, royal blue, white sheet, lime accent.
-let riseBlue = Color(red: 0.0, green: 0.23, blue: 1.0)
-let riseDeepBlue = Color(red: 0.0, green: 0.08, blue: 0.72)
-let riseLime = Color(red: 0.82, green: 1.0, blue: 0.45)
-// Secondary text on white with enough contrast (plain .gray/.secondary is too light at small sizes).
-let riseMuted = Color(white: 0.36)
+// Approved colour mapping (calmer take): the old black hero is now a soft
+// mint green, the old blue elements are white, the old white sheet is black.
+let riseGreen = Color(red: 0.42, green: 0.82, blue: 0.60)
+let riseGreenDeep = Color(red: 0.24, green: 0.66, blue: 0.45)
+let riseHeroTop = Color(red: 0.72, green: 0.93, blue: 0.80)
+let riseHeroBottom = Color(red: 0.58, green: 0.88, blue: 0.71)
+let riseInk = Color(white: 0.07)
+// Secondary text on the black sheet / dark screens.
+let riseMuted = Color(white: 0.68)
+// Secondary text on white or mint surfaces.
+let riseMutedDark = Color(white: 0.34)
 func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
     UIImpactFeedbackGenerator(style: style).impactOccurred()
+}
+
+/// Real iOS 26 Liquid Glass surface (interactive for buttons), with a
+/// material fallback on older systems. Used for every button, card and bar.
+struct GlassSurface<S: Shape>: ViewModifier {
+    var shape: S
+    var tint: Color? = nil
+    var interactive = true
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(
+                interactive
+                    ? (tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive())
+                    : (tint.map { Glass.regular.tint($0) } ?? Glass.regular),
+                in: shape)
+        } else {
+            content
+                .background {
+                    shape.fill(tint?.opacity(0.85) ?? Color.white.opacity(0.10))
+                        .background(.ultraThinMaterial, in: shape)
+                }
+                .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+        }
+    }
+}
+extension View {
+    func glassSurface<S: Shape>(_ shape: S, tint: Color? = nil,
+                                interactive: Bool = true) -> some View {
+        modifier(GlassSurface(shape: shape, tint: tint, interactive: interactive))
+    }
 }
 
 struct GlassCard: ViewModifier {
     var radius: CGFloat = 20
     func body(content: Content) -> some View {
-        content
-            .background(Color(UIColor.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        content.glassSurface(RoundedRectangle(cornerRadius: radius, style: .continuous),
+                             interactive: false)
     }
 }
 extension View {
@@ -29,16 +63,16 @@ extension View {
 struct PrimaryButtonStyle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent).tint(riseBlue).foregroundStyle(.white)
+            content.buttonStyle(.glassProminent).tint(riseGreen).foregroundStyle(.black)
         } else {
-            content.buttonStyle(.borderedProminent).tint(riseBlue).foregroundStyle(.white)
+            content.buttonStyle(.borderedProminent).tint(riseGreen).foregroundStyle(.black)
         }
     }
 }
 struct SecondaryButtonStyle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.buttonStyle(.glass)
+            content.buttonStyle(.glass).foregroundStyle(.white)
         } else {
             content.buttonStyle(.bordered).tint(.primary)
         }
@@ -52,10 +86,24 @@ struct TabGlass: ViewModifier {
             content.background(.ultraThinMaterial,
                                in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 1))
+                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
         }
     }
 }
+/// GlassEffectContainer on iOS 26 so neighbouring glass elements blend and
+/// morph together; plain grouping on older systems.
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: Content
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
     func primaryGlass() -> some View { modifier(PrimaryButtonStyle()) }
     func secondaryGlass() -> some View { modifier(SecondaryButtonStyle()) }
@@ -326,7 +374,7 @@ struct RootView: View {
     @State private var tab = 0
     var body: some View {
         ZStack {
-            (tab == 0 ? Color.black : Color.white).ignoresSafeArea()
+            (tab == 0 ? riseHeroTop : Color.black).ignoresSafeArea()
             BridgeWebView(bridge: bridge).frame(width: 1, height: 1).opacity(0.01)
                 .accessibilityHidden(true)
             Group {
@@ -345,18 +393,18 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             tabBar.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
         }
-        .preferredColorScheme(tab == 0 ? .dark : nil)
+        .preferredColorScheme(tab == 0 ? .light : .dark)
         .environment(\.layoutDirection, .rightToLeft)
         .dynamicTypeSize(.xSmall ... .accessibility2)
         .sheet(isPresented: $bridge.showAuth) {
             ZStack(alignment: .topLeading) {
-                Color(UIColor.systemBackground).ignoresSafeArea()
+                Color.black.ignoresSafeArea()
                 AuthWebView(bridge: bridge)
                 Button { bridge.showAuth = false } label: {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
                         .frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial, in: Circle())
+                        .glassSurface(Circle())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16).padding(.top, 10)
@@ -379,7 +427,8 @@ struct RootView: View {
             (2, "person.crop.circle.fill", "حسابي"),
             (3, "chart.bar.fill", "نظرة عامة")
         ]
-        return HStack(spacing: 4) {
+        return GlassGroup(spacing: 4) {
+        HStack(spacing: 4) {
             ForEach(items, id: \.0) { item in
                 Button {
                     haptic(); withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = item.0 }
@@ -388,10 +437,10 @@ struct RootView: View {
                         Image(systemName: item.1).font(.system(size: 19, weight: .semibold))
                         Text(item.2).font(.caption2.weight(.semibold)).lineLimit(1)
                     }
-                    .foregroundStyle(tab == item.0 ? Color.white : Color.black.opacity(0.65))
+                    .foregroundStyle(tab == item.0 ? Color.black : Color.white.opacity(0.75))
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(tab == item.0 ? riseBlue : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous),
+                                  tint: tab == item.0 ? riseGreen : nil)
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -401,13 +450,14 @@ struct RootView: View {
         }
         .padding(6)
         .modifier(TabGlass())
-        .shadow(color: .black.opacity(0.18), radius: 20, y: 6)
+        .shadow(color: .black.opacity(0.35), radius: 20, y: 6)
+        }
     }
 }
 
-// MARK: - Main (approved blue design: compact hero + quality card + white sheet)
+// MARK: - Main (mint hero + white quality card + black sheet)
 
-/// Small glossy blue rings — decoration only, sized to sit inside the hero
+/// Small glossy white rings — decoration only, sized to sit inside the hero
 /// instead of swallowing the screen.
 struct BlueRings: View {
     var body: some View {
@@ -416,14 +466,13 @@ struct BlueRings: View {
                 Ellipse()
                     .stroke(
                         LinearGradient(colors: [
-                            Color(red: 0.4, green: 0.65, blue: 1.0),
-                            riseBlue, riseDeepBlue,
-                            Color(red: 0.25, green: 0.5, blue: 1.0)
+                            Color.white, Color(white: 0.92),
+                            Color.white.opacity(0.75), Color.white
                         ], startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 17 - CGFloat(i) * 4)
                     .frame(width: 196 - CGFloat(i) * 40, height: 92 - CGFloat(i) * 20)
                     .rotationEffect(.degrees(-7 + Double(i) * 6))
-                    .shadow(color: riseBlue.opacity(0.5), radius: 12, y: 6)
+                    .shadow(color: riseGreenDeep.opacity(0.35), radius: 12, y: 6)
             }
             Ellipse()
                 .fill(LinearGradient(colors: [Color.white.opacity(0.45), .clear],
@@ -459,7 +508,8 @@ struct MainView: View {
                     qualityCard.padding(.horizontal, 16)
                 }
                 .padding(.bottom, 30)
-                .background(Color.black)
+                .background(LinearGradient(colors: [riseHeroTop, riseHeroBottom],
+                                           startPoint: .top, endPoint: .bottom))
                 whiteSheet.offset(y: -18)
             }
         }
@@ -467,8 +517,8 @@ struct MainView: View {
         .scrollContentBackground(.hidden)
         .background {
             VStack(spacing: 0) {
+                riseHeroTop
                 Color.black
-                Color.white
             }
             .ignoresSafeArea()
         }
@@ -493,38 +543,34 @@ struct MainView: View {
                         bridge.showAuth = true
                     }
                 } label: {
-                    Circle()
-                        .fill(LinearGradient(colors: [riseBlue, riseDeepBlue],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 44, height: 44)
-                        .overlay(
-                            Group {
-                                if bridge.account.signedIn, let first = bridge.account.name.first {
-                                    Text(String(first)).font(.headline).foregroundStyle(.white)
-                                } else {
-                                    Image(systemName: "person.fill").foregroundStyle(.white)
-                                }
-                            })
+                    Group {
+                        if bridge.account.signedIn, let first = bridge.account.name.first {
+                            Text(String(first)).font(.headline)
+                        } else {
+                            Image(systemName: "person.fill")
+                        }
+                    }
+                    .foregroundStyle(riseGreenDeep)
+                    .frame(width: 44, height: 44)
+                    .glassSurface(Circle(), tint: .white)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(bridge.account.signedIn ? "حسابي" : "تسجيل الدخول")
                 VStack(alignment: .leading, spacing: 1) {
                     Text(bridge.account.signedIn && !bridge.account.name.isEmpty
                          ? "أهلًا، \(bridge.account.name)" : "أهلًا بك في Rise")
-                        .font(.headline).foregroundStyle(.white).lineLimit(1)
+                        .font(.headline).foregroundStyle(.black).lineLimit(1)
                     Text("جهّز مقطعك بجودته الأصلية")
-                        .font(.caption).foregroundStyle(Color.white.opacity(0.7)).lineLimit(1)
+                        .font(.caption).foregroundStyle(Color.black.opacity(0.62)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if bridge.account.signedIn {
                     Button { hideBalance.toggle() } label: {
                         Image(systemName: hideBalance ? "eye.slash" : "eye")
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.black)
                             .frame(width: 44, height: 44)
-                            .background(Color.white.opacity(0.1),
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                            .glassSurface(RoundedRectangle(cornerRadius: 14, style: .continuous),
+                                          tint: .white)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(hideBalance ? "إظهار الرصيد" : "إخفاء الرصيد")
@@ -543,7 +589,7 @@ struct MainView: View {
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.up.right").fontWeight(.bold)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(.black)
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .contentShape(Capsule())
@@ -553,7 +599,7 @@ struct MainView: View {
             .accessibilityLabel(bridge.inputURL == nil ? "اختر مقطعًا من الملفات"
                                                        : "تغيير المقطع، الحالي \(bridge.inputName)")
             Text("من تطبيق الملفات · H.264 أو HEVC · وفيه صوت ولو خفيف")
-                .font(.caption).foregroundStyle(Color.white.opacity(0.65))
+                .font(.caption).foregroundStyle(Color.black.opacity(0.60))
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .padding(.horizontal, 20)
@@ -565,32 +611,33 @@ struct MainView: View {
     var balanceRow: some View {
         if !bridge.accountKnown {
             HStack(spacing: 10) {
-                ProgressView().tint(.white)
+                ProgressView().tint(.black)
                 Text("جاري التحقق من حسابك…")
-                    .font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
+                    .font(.subheadline).foregroundStyle(Color.black.opacity(0.72))
                 if bridge.accountSlow {
                     Button("إعادة المحاولة") { bridge.loadBridge() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(riseLime)
-                        .frame(minHeight: 44)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .glassSurface(Capsule(), tint: .white)
                 }
             }
             .frame(minHeight: 44)
             .accessibilityElement(children: .combine)
         } else if bridge.account.signedIn {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("رصيدك").font(.subheadline).foregroundStyle(Color.white.opacity(0.7))
+                Text("رصيدك").font(.subheadline).foregroundStyle(Color.black.opacity(0.62))
                 Text(hideBalance ? "••"
                      : (bridge.account.credits < 0 ? "غير محدود" : "\(bridge.account.credits)"))
                     .font(.system(.largeTitle, design: .rounded).weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.black)
                 if !hideBalance && bridge.account.credits >= 0 {
-                    Text("مقطعًا").font(.headline).foregroundStyle(Color.white.opacity(0.85))
+                    Text("مقطعًا").font(.headline).foregroundStyle(Color.black.opacity(0.78))
                 }
                 Spacer(minLength: 0)
                 Text(bridge.account.plan.capitalized)
-                    .font(.caption.weight(.semibold)).foregroundStyle(.black)
+                    .font(.caption.weight(.semibold)).foregroundStyle(riseGreen)
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(riseLime, in: Capsule())
+                    .glassSurface(Capsule(), tint: .black)
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(hideBalance ? "الرصيد مخفي"
@@ -598,30 +645,30 @@ struct MainView: View {
         } else {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("غير مسجّل").font(.headline).foregroundStyle(.white)
+                    Text("غير مسجّل").font(.headline).foregroundStyle(.black)
                     Text("سجّل دخولك عشان توصلك نقاطك المجانية.")
-                        .font(.caption).foregroundStyle(Color.white.opacity(0.7))
+                        .font(.caption).foregroundStyle(Color.black.opacity(0.62))
                 }
                 Spacer(minLength: 0)
                 Button { bridge.showAuth = true } label: {
                     Text("تسجيل الدخول").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
-                        .background(riseLime, in: Capsule())
+                        .glassSurface(Capsule(), tint: .black)
                 }
                 .buttonStyle(.plain)
             }
         }
     }
 
-    // MARK: Blue quality card (short, real numbers)
+    // MARK: White quality card (short, real numbers)
 
     var qualityCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(bridge.info == nil ? "جودة مقاطعك" : "مقطعك الحالي")
-                    .font(.headline).foregroundStyle(.white)
+                    .font(.headline).foregroundStyle(.black)
                 Spacer()
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 3 }
@@ -630,9 +677,11 @@ struct MainView: View {
                         Text("عرض الكل").font(.subheadline.weight(.medium))
                         Image(systemName: "chevron.left").font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    .glassSurface(Capsule(), tint: riseGreen)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("عرض كل الإحصائيات")
@@ -653,17 +702,16 @@ struct MainView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 16)
-        .background(
-            LinearGradient(colors: [riseBlue, riseDeepBlue],
-                           startPoint: .topTrailing, endPoint: .bottomLeading),
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .glassSurface(RoundedRectangle(cornerRadius: 24, style: .continuous),
+                      tint: .white, interactive: false)
+        .shadow(color: riseGreenDeep.opacity(0.18), radius: 16, y: 6)
     }
 
     func qualityStat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title3.weight(.bold)).foregroundStyle(.white)
+            Text(value).font(.title3.weight(.bold)).foregroundStyle(.black)
                 .lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.caption).foregroundStyle(Color.white.opacity(0.8))
+            Text(label).font(.caption).foregroundStyle(Color.black.opacity(0.58))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -690,13 +738,13 @@ struct MainView: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(i == active
                               ? AnyShapeStyle(LinearGradient(
-                                    colors: [riseLime, Color(red: 0.65, green: 0.95, blue: 0.35)],
+                                    colors: [riseGreen, riseGreenDeep],
                                     startPoint: .top, endPoint: .bottom))
-                              : AnyShapeStyle(Color.white.opacity(0.25)))
+                              : AnyShapeStyle(Color.black.opacity(0.12)))
                         .frame(height: heights[i])
                     Text(labels[i])
                         .font(.caption2.weight(i == active ? .bold : .regular))
-                        .foregroundStyle(i == active ? .white : Color.white.opacity(0.75))
+                        .foregroundStyle(i == active ? .white : Color.black.opacity(0.55))
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -707,11 +755,11 @@ struct MainView: View {
             : "دقة مقطعك ضمن مستوى \(labels[active])")
     }
 
-    // MARK: White sheet
+    // MARK: Black sheet
 
     var whiteSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Capsule().fill(Color.gray.opacity(0.35)).frame(width: 40, height: 5)
+            Capsule().fill(Color.white.opacity(0.30)).frame(width: 40, height: 5)
                 .frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
 
@@ -736,7 +784,7 @@ struct MainView: View {
                         }
                     } label: {
                         Text(expanded ? "عرض أقل" : "عرض الكل")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(riseBlue)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(riseGreen)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -751,16 +799,17 @@ struct MainView: View {
         .padding(.top, 14)
         .padding(.bottom, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white,
+        .background(Color.black,
                     in: UnevenRoundedRectangle(
                         cornerRadii: .init(topLeading: 28, bottomLeading: 0,
                                            bottomTrailing: 0, topTrailing: 28),
                         style: .continuous))
-        .foregroundStyle(.black)
+        .foregroundStyle(.white)
     }
 
     var filterRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
+            GlassGroup(spacing: 8) {
             HStack(spacing: 8) {
                 ForEach(Array(["الكل", "اليوم", "هذا الأسبوع"].enumerated()), id: \.offset) { pair in
                     Button {
@@ -769,17 +818,18 @@ struct MainView: View {
                         }
                     } label: {
                         Text(pair.element).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(filter == pair.offset ? Color.white : riseMuted)
+                            .foregroundStyle(filter == pair.offset ? Color.black : Color.white.opacity(0.85))
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)
-                            .background(filter == pair.offset ? riseBlue : Color.gray.opacity(0.12),
-                                        in: Capsule())
+                            .glassSurface(Capsule(),
+                                          tint: filter == pair.offset ? riseGreen : nil)
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("تصفية: \(pair.element)")
                     .accessibilityAddTraits(filter == pair.offset ? .isSelected : [])
                 }
+            }
             }
         }
     }
@@ -803,7 +853,7 @@ struct MainView: View {
             if filteredRecent.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "film.stack").font(.system(size: 30, weight: .light))
-                        .foregroundStyle(riseBlue)
+                        .foregroundStyle(riseGreen)
                     Text(bridge.recent.isEmpty ? "ما جهّزت شيء بعد" : "ما فيه مقاطع بهالفترة")
                         .font(.headline)
                     Text(bridge.recent.isEmpty
@@ -840,7 +890,7 @@ struct MainView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(LinearGradient(colors: [riseBlue, riseDeepBlue],
+                            .fill(LinearGradient(colors: [riseGreen, riseGreenDeep],
                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
                             .frame(width: 64, height: 44)
                         Image(systemName: "play.fill").font(.subheadline).foregroundStyle(.white)
@@ -856,13 +906,15 @@ struct MainView: View {
                         Image(systemName: "checkmark").font(.caption2.weight(.bold))
                         Text("جاهز").font(.caption.weight(.semibold))
                     }
-                    .foregroundStyle(Color(red: 0.05, green: 0.5, blue: 0.2))
+                    .foregroundStyle(riseGreen)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Color.green.opacity(0.14), in: Capsule())
+                    .glassSurface(Capsule(), tint: riseGreen.opacity(0.35), interactive: false)
                 }
-                .foregroundStyle(.black)
-                .frame(minHeight: 52)
-                .contentShape(Rectangle())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 60)
+                .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(item.name)، جاهز، \(fmtBytes(item.size))\(item.res.isEmpty ? "" : "، \(item.res)")")
@@ -876,9 +928,10 @@ struct MainView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .foregroundStyle(riseMuted)
+                    .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .glassSurface(Circle())
+                    .contentShape(Circle())
             }
             .accessibilityLabel("خيارات \(item.name)")
         }
@@ -890,7 +943,7 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("صار خطأ", systemImage: "exclamationmark.triangle.fill")
                 .font(.headline).foregroundStyle(Color(red: 0.75, green: 0.1, blue: 0.1))
-            Text(message).font(.subheadline).foregroundStyle(.black)
+            Text(message).font(.subheadline).foregroundStyle(.white)
             HStack(spacing: 10) {
                 Button { bridge.inlineError = nil; picking = true } label: {
                     Text("اختر مقطعًا آخر").font(.subheadline.weight(.semibold))
@@ -906,6 +959,7 @@ struct MainView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: Color.red.opacity(0.35), interactive: false)
         .background(Color.red.opacity(0.08),
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .contain)
@@ -913,7 +967,7 @@ struct MainView: View {
 
     var analysingCard: some View {
         HStack(spacing: 12) {
-            ProgressView().tint(riseBlue)
+            ProgressView().tint(riseGreen)
             VStack(alignment: .leading, spacing: 2) {
                 Text("جاري فحص المقطع…").font(.headline)
                 Text(bridge.inputName).font(.caption).foregroundStyle(riseMuted)
@@ -922,8 +976,7 @@ struct MainView: View {
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(Color.gray.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("جاري فحص المقطع \(bridge.inputName)")
     }
@@ -935,8 +988,7 @@ struct MainView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
-        .background(Color.gray.opacity(0.07),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .glassSurface(RoundedRectangle(cornerRadius: 14, style: .continuous), interactive: false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label): \(value)")
     }
@@ -944,13 +996,15 @@ struct MainView: View {
     func statsCard(_ i: VideoInfo) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "film").foregroundStyle(riseBlue)
+                Image(systemName: "film").foregroundStyle(riseGreen)
                 Text(bridge.inputName).font(.headline)
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 Button { picking = true } label: {
-                    Text("تغيير").font(.subheadline.weight(.medium)).foregroundStyle(riseBlue)
-                        .frame(minHeight: 44).contentShape(Rectangle())
+                    Text("تغيير").font(.subheadline.weight(.medium)).foregroundStyle(riseGreen)
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .glassSurface(Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("تغيير المقطع")
@@ -991,9 +1045,11 @@ struct MainView: View {
     func modeCard(_ i: VideoInfo) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("طريقة التجهيز").font(.headline)
+            GlassGroup(spacing: 10) {
             HStack(spacing: 10) {
                 modeButton("جودة عالية", "hdq", enabled: true)
                 modeButton("نعومة 120", "smooth", enabled: i.fps >= 45)
+            }
             }
             Text(method == "smooth"
                  ? "نعومة 120 تحفظ كل فريمات مقطعك، بس المدة الظاهرة تكبر ×2–×4 ويطلع بطيء على الكمبيوتر."
@@ -1012,8 +1068,8 @@ struct MainView: View {
         } label: {
             Text(title).font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(method == m ? Color.white : riseMuted)
-                .background(method == m ? riseBlue : Color.gray.opacity(0.12), in: Capsule())
+                .foregroundStyle(method == m ? Color.black : Color.white.opacity(0.85))
+                .glassSurface(Capsule(), tint: method == m ? riseGreen : nil)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -1034,11 +1090,10 @@ struct MainView: View {
                         .font(.footnote).foregroundStyle(riseMuted)
                 }
             }
-            .tint(riseBlue)
+            .tint(riseGreen)
             .padding(16)
             .frame(minHeight: 44)
-            .background(Color.gray.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
         }
     }
 
@@ -1050,13 +1105,12 @@ struct MainView: View {
                 Spacer()
                 Text("\(bridge.progressPct)%").fontWeight(.semibold)
             }
-            ProgressView(value: Double(bridge.progressPct), total: 100).tint(riseBlue)
+            ProgressView(value: Double(bridge.progressPct), total: 100).tint(riseGreen)
             Text("كل التجهيز يصير على جهازك — لا تغلق التطبيق.")
                 .font(.caption).foregroundStyle(riseMuted)
         }
         .padding(16)
-        .background(Color.gray.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("جاري التجهيز، \(bridge.progressPct) بالمئة")
     }
@@ -1064,7 +1118,7 @@ struct MainView: View {
     var resultCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("جاهز", systemImage: "checkmark.circle.fill")
-                .font(.headline).foregroundStyle(riseBlue)
+                .font(.headline).foregroundStyle(riseGreen)
             Text(bridge.resultNote).font(.subheadline).foregroundStyle(riseMuted)
             VStack(spacing: 10) {
                 Button { sharing = true } label: {
@@ -1086,8 +1140,7 @@ struct MainView: View {
             }
         }
         .padding(16)
-        .background(Color.gray.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
     }
 
     var processButton: some View {
@@ -1131,10 +1184,10 @@ struct MainView: View {
 struct GlassPill: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(riseBlue.opacity(0.55)), in: Capsule())
+            content.glassEffect(.regular.tint(Color.white.opacity(0.75)).interactive(), in: Capsule())
         } else {
-            content.background(riseBlue.opacity(0.85), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+            content.background(Color.white.opacity(0.92), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
         }
     }
 }
@@ -1154,7 +1207,7 @@ struct HomeView: View {
                 }
                 if !bridge.accountKnown {
                     HStack(spacing: 10) {
-                        ProgressView().tint(riseBlue)
+                        ProgressView().tint(riseGreen)
                         Text("جاري التحقق من حسابك…").font(.subheadline).foregroundStyle(riseMuted)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).glassCard()
@@ -1196,20 +1249,19 @@ struct HomeView: View {
             }
             .padding(20)
         }
-        .background(Color(UIColor.systemBackground))
-        .foregroundStyle(.primary)
+        .background(Color.black)
+        .foregroundStyle(.white)
     }
 
     func overviewStat(_ label: String, _ value: String, _ icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).foregroundStyle(riseBlue)
+            Image(systemName: icon).foregroundStyle(riseGreen)
             Text(value).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
             Text(label).font(.caption).foregroundStyle(riseMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color.gray.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label): \(value)")
     }
@@ -1236,9 +1288,9 @@ struct GuideView: View {
                 ForEach(Array(steps.enumerated()), id: \.offset) { pair in
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(pair.offset + 1)")
-                            .font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .font(.subheadline.weight(.bold)).foregroundStyle(.black)
                             .frame(width: 32, height: 32)
-                            .background(riseBlue, in: Circle())
+                            .glassSurface(Circle(), tint: riseGreen, interactive: false)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(pair.element.0).font(.headline)
                             Text(pair.element.1).font(.subheadline).foregroundStyle(riseMuted)
@@ -1246,8 +1298,7 @@ struct GuideView: View {
                         Spacer(minLength: 0)
                     }
                     .padding(14)
-                    .background(Color.gray.opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("الخطوة \(pair.offset + 1): \(pair.element.0). \(pair.element.1)")
                 }
@@ -1266,8 +1317,7 @@ struct GuideView: View {
                         .font(.subheadline).foregroundStyle(riseMuted)
                 }
                 .padding(14)
-                .background(Color.gray.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false)
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 0 }
                 } label: {
@@ -1277,8 +1327,8 @@ struct GuideView: View {
             }
             .padding(20)
         }
-        .background(Color(UIColor.systemBackground))
-        .foregroundStyle(.primary)
+        .background(Color.black)
+        .foregroundStyle(.white)
     }
 }
 
@@ -1294,28 +1344,24 @@ struct AccountView: View {
                 Text("حسابي").font(.largeTitle.bold())
                 if !bridge.accountKnown {
                     HStack(spacing: 10) {
-                        ProgressView().tint(riseBlue)
+                        ProgressView().tint(riseGreen)
                         Text("جاري التحقق من حسابك…").font(.subheadline).foregroundStyle(riseMuted)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.gray.opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
                 } else if bridge.account.signedIn {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
-                            Circle()
-                                .fill(LinearGradient(colors: [riseBlue, riseDeepBlue],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 52, height: 52)
-                                .overlay(
-                                    Group {
-                                        if let first = bridge.account.name.first {
-                                            Text(String(first)).font(.title3.weight(.bold))
-                                                .foregroundStyle(.white)
-                                        } else {
-                                            Image(systemName: "person.fill").foregroundStyle(.white)
-                                        }
-                                    })
+                            Group {
+                                if let first = bridge.account.name.first {
+                                    Text(String(first)).font(.title3.weight(.bold))
+                                } else {
+                                    Image(systemName: "person.fill")
+                                }
+                            }
+                            .foregroundStyle(riseGreenDeep)
+                            .frame(width: 52, height: 52)
+                            .glassSurface(Circle(), tint: .white, interactive: false)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(bridge.account.name.isEmpty ? "حسابي" : bridge.account.name)
                                     .font(.title3.weight(.semibold)).lineLimit(1)
@@ -1333,8 +1379,7 @@ struct AccountView: View {
                         }
                     }
                     .padding(16)
-                    .background(Color.gray.opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
                     Button { bridge.refreshAccount() } label: {
                         Label("تحديث الحساب", systemImage: "arrow.clockwise")
                             .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44)
@@ -1358,8 +1403,7 @@ struct AccountView: View {
                         }.primaryGlass()
                     }
                     .padding(16)
-                    .background(Color.gray.opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     legalLink("سياسة الخصوصية", "https://risehd.pages.dev/privacy")
@@ -1369,15 +1413,14 @@ struct AccountView: View {
                     legalLink("الدعم والمساعدة", "https://risehd.pages.dev/guide")
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
-                .background(Color.gray.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
                 Text("Rise \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") — التجهيز كله على جهازك، ومقطعك ما ينرفع لأي سيرفر.")
                     .font(.footnote).foregroundStyle(riseMuted)
             }
             .padding(20)
         }
-        .background(Color(UIColor.systemBackground))
-        .foregroundStyle(.primary)
+        .background(Color.black)
+        .foregroundStyle(.white)
         .onAppear { bridge.refreshAccount() }
         .confirmationDialog("تسجيل الخروج؟", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("تسجيل الخروج", role: .destructive) { bridge.signOut() }
@@ -1400,7 +1443,10 @@ struct AccountView: View {
                 Image(systemName: "arrow.up.left").font(.caption.weight(.semibold))
                     .foregroundStyle(riseMuted)
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .glassSurface(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
