@@ -427,8 +427,11 @@ struct RootView: View {
             (2, "person.crop.circle.fill", "حسابي"),
             (3, "chart.bar.fill", "نظرة عامة")
         ]
-        return GlassGroup(spacing: 4) {
-        HStack(spacing: 4) {
+        // One merged glass piece: a single GlassEffectContainer with one
+        // unified glass background; tabs live inside it, active tab is a
+        // blue capsule highlight within the same piece (no separate buttons).
+        return GlassGroup(spacing: 0) {
+        HStack(spacing: 0) {
             ForEach(items, id: \.0) { item in
                 Button {
                     haptic(); withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = item.0 }
@@ -437,10 +440,14 @@ struct RootView: View {
                         Image(systemName: item.1).font(.system(size: 19, weight: .semibold))
                         Text(item.2).font(.caption2.weight(.semibold)).lineLimit(1)
                     }
-                    .foregroundStyle(tab == item.0 ? Color.black : Color.white.opacity(0.75))
+                    .foregroundStyle(tab == item.0 ? Color.white : Color.white.opacity(0.75))
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous),
-                                  tint: tab == item.0 ? riseGreen : nil)
+                    .background {
+                        if tab == item.0 {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(riseGreen)
+                        }
+                    }
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(.plain)
