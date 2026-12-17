@@ -21,7 +21,7 @@ func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
 
 /// Real iOS 26 Liquid Glass surface (interactive for buttons), with a
 /// material fallback on older systems. Used for every button, card and bar.
-struct GlassSurface<S: Shape>: ViewModifier {
+struct GlassSurface<S: InsettableShape>: ViewModifier {
     var shape: S
     var tint: Color? = nil
     var interactive = true
@@ -43,7 +43,7 @@ struct GlassSurface<S: Shape>: ViewModifier {
     }
 }
 extension View {
-    func glassSurface<S: Shape>(_ shape: S, tint: Color? = nil,
+    func glassSurface<S: InsettableShape>(_ shape: S, tint: Color? = nil,
                                 interactive: Bool = true) -> some View {
         modifier(GlassSurface(shape: shape, tint: tint, interactive: interactive))
     }
