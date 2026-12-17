@@ -10,6 +10,9 @@ let riseDeepBlue = Color(red: 0.0, green: 0.08, blue: 0.72)
 let riseLime = Color(red: 0.82, green: 1.0, blue: 0.45)
 // Secondary text on white with enough contrast (plain .gray/.secondary is too light at small sizes).
 let riseMuted = Color(white: 0.36)
+func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+    UIImpactFeedbackGenerator(style: style).impactOccurred()
+}
 
 struct GlassCard: ViewModifier {
     var radius: CGFloat = 20
@@ -89,6 +92,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
     @Published var ready = false
     @Published var account = AccountState()
     @Published var accountKnown = false   // false until the first account reply: "checking" state
+    @Published var accountSlow = false    // checking took too long: offer retry
     @Published var info: VideoInfo?
     @Published var analysing = false      // picked a file, engine has not answered yet
     @Published var busy = false
@@ -120,6 +124,9 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
         webView.backgroundColor = .black
         loadBridge()
         loadRecent()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+            if self?.accountKnown == false { self?.accountSlow = true }
+        }
     }
 
     func loadBridge() {
@@ -194,7 +201,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
                 a.videos = body["videos"] as? Int ?? 0
                 a.bytes = body["bytes"] as? Double ?? 0
                 self.account = a
-                self.accountKnown = true
+                self.accountKnown = true; self.accountSlow = false
                 if a.signedIn { self.showAuth = false }
             case "analysed":
                 var i = VideoInfo()
@@ -245,7 +252,8 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
                 self.recent.insert(RecentItem(id: UUID().uuidString, name: name,
                     size: Double(data.count), res: res, ts: Date().timeIntervalSince1970), at: 0)
                 self.recent = Array(self.recent.prefix(8))
-                self.saveRecent()
+                self.saveRecent(); self.refreshAccount()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
             case "needSignIn":
                 self.busy = false; self.analysing = false; self.showAuth = true
             case "error":
@@ -271,8 +279,8 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Recent").appendingPathComponent(item.name)
     }
-    // Removes the entry from the list only; the saved file itself is untouched.
     func removeRecent(_ item: RecentItem) {
+        try? FileManager.default.removeItem(at: recentURL(item))
         recent.removeAll { $0.id == item.id }
         saveRecent()
     }
@@ -329,13 +337,15 @@ struct RootView: View {
                 default: MainView(bridge: bridge, tab: $tab)
                 }
             }
+            .transition(.opacity)
+            .animation(.easeInOut(duration: 0.22), value: tab)
         }
         // The tab bar lives in the safe-area inset, so scroll content is never
         // clipped or hidden behind it; it floats over content while scrolling.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             tabBar.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
         }
-        .preferredColorScheme(tab == 0 ? .dark : .light)
+        .preferredColorScheme(tab == 0 ? .dark : nil)
         .environment(\.layoutDirection, .rightToLeft)
         .dynamicTypeSize(.xSmall ... .accessibility2)
         .sheet(isPresented: $bridge.showAuth) {
@@ -372,7 +382,7 @@ struct RootView: View {
         return HStack(spacing: 4) {
             ForEach(items, id: \.0) { item in
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = item.0 }
+                    haptic(); withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = item.0 }
                 } label: {
                     VStack(spacing: 2) {
                         Image(systemName: item.1).font(.system(size: 19, weight: .semibold))
@@ -453,6 +463,7 @@ struct MainView: View {
                 whiteSheet.offset(y: -18)
             }
         }
+        .refreshable { bridge.refreshAccount() }
         .scrollContentBackground(.hidden)
         .background {
             VStack(spacing: 0) {
@@ -557,6 +568,11 @@ struct MainView: View {
                 ProgressView().tint(.white)
                 Text("جاري التحقق من حسابك…")
                     .font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
+                if bridge.accountSlow {
+                    Button("إعادة المحاولة") { bridge.loadBridge() }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(riseLime)
+                        .frame(minHeight: 44)
+                }
             }
             .frame(minHeight: 44)
             .accessibilityElement(children: .combine)
@@ -832,7 +848,7 @@ struct MainView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                             .truncationMode(.middle)
-                        Text("\(fmtBytes(item.size))\(item.res.isEmpty ? "" : " · \(item.res)")")
+                        Text("\(fmtBytes(item.size))\(item.res.isEmpty ? "" : " · \(item.res)") · \(Date(timeIntervalSince1970: item.ts).formatted(date: .abbreviated, time: .shortened))")
                             .font(.caption).foregroundStyle(riseMuted)
                     }
                     Spacer(minLength: 0)
@@ -856,7 +872,7 @@ struct MainView: View {
                     Label("حفظ / مشاركة", systemImage: "square.and.arrow.up")
                 }
                 Button(role: .destructive) { bridge.removeRecent(item) } label: {
-                    Label("حذف من القائمة", systemImage: "trash")
+                    Label("حذف المقطع", systemImage: "trash")
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -948,6 +964,16 @@ struct MainView: View {
                 stat("عدد الفريمات", i.frames > 0 ? "\(i.frames)" : "—")
                 stat("الصوت", i.audio.isEmpty ? "بدون صوت" : i.audio)
                 stat("الحجم", fmtBytes(i.size))
+            }
+            if i.audio.isEmpty {
+                Label("بدون صوت: بنستخدم Prism 3.5 — الأفضل تضيف أي صوت ولو خفيف قبل التجهيز.",
+                      systemImage: "speaker.slash")
+                    .font(.footnote).foregroundStyle(Color.orange)
+            }
+            if i.size > 300 * 1024 * 1024 {
+                Label("ملف كبير — التجهيز ممكن ياخذ وقت ويستهلك ذاكرة. خلّ التطبيق مفتوح.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(Color.orange)
             }
             if i.already {
                 Label("هالملف مجهّز مسبقًا بـ Prism — اختر النسخة الأصلية.",
@@ -1053,6 +1079,10 @@ struct MainView: View {
                     Label("2 · ارفع من TikTok Studio", systemImage: "arrow.up.circle")
                         .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44)
                 }.secondaryGlass()
+                Button { picking = true } label: {
+                    Label("جهّز مقطعًا آخر", systemImage: "plus.circle")
+                        .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44)
+                }.secondaryGlass()
             }
         }
         .padding(16)
@@ -1061,9 +1091,10 @@ struct MainView: View {
     }
 
     var processButton: some View {
+        VStack(spacing: 8) {
         Button {
             if !bridge.account.signedIn { bridge.showAuth = true; return }
-            bridge.process(method: method, use1080: use1080)
+            haptic(.medium); bridge.process(method: method, use1080: use1080)
         } label: {
             Text(bridge.busy ? "جاري التجهيز…"
                  : (!bridge.account.signedIn ? "سجّل دخولك للتجهيز"
@@ -1073,6 +1104,13 @@ struct MainView: View {
         .primaryGlass()
         .disabled(bridge.busy || bridge.analysing)
         .accessibilityLabel(bridge.busy ? "جاري التجهيز" : "جهّز الفيديو")
+        if bridge.account.signedIn && bridge.account.credits >= 0,
+           let c = bridge.info?.cost, bridge.account.credits < c {
+            Text("نقاطك \(bridge.account.credits) والتجهيز يحتاج \(c) — نقاطك تتجدد أسبوعيًا.")
+                .font(.footnote).foregroundStyle(Color.orange)
+                .multilineTextAlignment(.center)
+        }
+        }
     }
 
     func importFile(_ url: URL) {
@@ -1158,8 +1196,8 @@ struct HomeView: View {
             }
             .padding(20)
         }
-        .background(Color.white)
-        .foregroundStyle(.black)
+        .background(Color(UIColor.systemBackground))
+        .foregroundStyle(.primary)
     }
 
     func overviewStat(_ label: String, _ value: String, _ icon: String) -> some View {
@@ -1220,6 +1258,12 @@ struct GuideView: View {
                     Text("وش الفرق بين الوضعين؟").font(.headline).padding(.top, 6)
                     Text("جودة عالية: مدة طبيعية وهي الموصى بها. نعومة 120: تحفظ كل الفريمات بس المدة الظاهرة تكبر ×4.")
                         .font(.subheadline).foregroundStyle(riseMuted)
+                    Text("طلع مضغوط، وش أسوي؟").font(.headline).padding(.top, 6)
+                    Text("تأكد: رفعت ملف _rise من الملفات عبر TikTok Studio بالمتصفح (مو التطبيق)، وما أضفت صوت ولا قصيت داخل تيك توك، وانتظر كم دقيقة بعد النشر لأن الجودة العالية تظهر تدريجيًا.")
+                        .font(.subheadline).foregroundStyle(riseMuted)
+                    Text("ليش 120 فريم ما تبقى 120؟").font(.headline).padding(.top, 6)
+                    Text("تيك توك يعرض بحد أقصى 60 فريمًا — وضع نعومة 120 يحفظ فريماتك كلها داخل الملف عشان الحركة تطلع أنعم بعد معالجتهم.")
+                        .font(.subheadline).foregroundStyle(riseMuted)
                 }
                 .padding(14)
                 .background(Color.gray.opacity(0.08),
@@ -1233,8 +1277,8 @@ struct GuideView: View {
             }
             .padding(20)
         }
-        .background(Color.white)
-        .foregroundStyle(.black)
+        .background(Color(UIColor.systemBackground))
+        .foregroundStyle(.primary)
     }
 }
 
@@ -1243,6 +1287,7 @@ struct GuideView: View {
 struct AccountView: View {
     @ObservedObject var bridge: Bridge
     @State private var confirmDelete = false
+    @State private var confirmSignOut = false
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
@@ -1294,7 +1339,7 @@ struct AccountView: View {
                         Label("تحديث الحساب", systemImage: "arrow.clockwise")
                             .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44)
                     }.secondaryGlass()
-                    Button { bridge.signOut() } label: {
+                    Button { confirmSignOut = true } label: {
                         Text("تسجيل الخروج").fontWeight(.semibold)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }.secondaryGlass()
@@ -1326,14 +1371,18 @@ struct AccountView: View {
                 .padding(.horizontal, 16).padding(.vertical, 6)
                 .background(Color.gray.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                Text("Rise — التجهيز كله على جهازك، ومقطعك ما ينرفع لأي سيرفر.")
+                Text("Rise \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") — التجهيز كله على جهازك، ومقطعك ما ينرفع لأي سيرفر.")
                     .font(.footnote).foregroundStyle(riseMuted)
             }
             .padding(20)
         }
-        .background(Color.white)
-        .foregroundStyle(.black)
+        .background(Color(UIColor.systemBackground))
+        .foregroundStyle(.primary)
         .onAppear { bridge.refreshAccount() }
+        .confirmationDialog("تسجيل الخروج؟", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("تسجيل الخروج", role: .destructive) { bridge.signOut() }
+            Button("إلغاء", role: .cancel) {}
+        }
         .confirmationDialog("حذف الحساب نهائيًا؟", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("احذف حسابي", role: .destructive) { bridge.deleteAccount() }
             Button("إلغاء", role: .cancel) {}
