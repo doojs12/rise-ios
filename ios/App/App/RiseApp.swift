@@ -534,7 +534,11 @@ struct AuthView: View {
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .glassSurface(Capsule(), tint: riseGreen).contentShape(Capsule())
                 }.buttonStyle(PressableStyle()).disabled(bridge.authBusy)
-                HStack { Divider(); Text("أو").foregroundStyle(riseMuted); Divider() }
+                HStack(spacing: 12) {
+                    Rectangle().fill(Color.white.opacity(0.15)).frame(height: 1)
+                    Text("أو").foregroundStyle(riseMuted)
+                    Rectangle().fill(Color.white.opacity(0.15)).frame(height: 1)
+                }
                 TextField("you@email.com", text: $email)
                     .keyboardType(.emailAddress).textContentType(.emailAddress)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -835,7 +839,6 @@ struct MainView: View {
             .buttonStyle(PressableStyle())
             .accessibilityLabel("اختر مقطعًا من الملفات")
             balanceRow
-            if !bridge.account.signedIn { SignInCard(bridge: bridge) }
             qualityCard
         }
         .padding(.horizontal, 20)
