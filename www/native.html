@@ -9,6 +9,8 @@ button{display:block;width:100%;padding:16px;margin:14px 0;border-radius:999px;b
 button.primary{background:#c7f233;color:#000;border-color:#c7f233}
 input{width:100%;box-sizing:border-box;padding:16px;border-radius:18px;border:1px solid #ddd;background:#fff;color:#000;font-size:17px}
 #auth{display:none}body.auth #auth{display:block}
+.legal{margin-top:28px;text-align:center;font-size:14px;color:#888}
+.legal a{color:#555;text-decoration:underline;margin:0 8px}
 </style></head><body>
 <div id="auth">
 <h1>تسجيل الدخول</h1>
@@ -17,6 +19,13 @@ input{width:100%;box-sizing:border-box;padding:16px;border-radius:18px;border:1p
 <input id="email" type="email" placeholder="you@email.com" autocomplete="email">
 <button id="e">أرسل لي رابط الدخول</button>
 <p id="msg"></p>
+<!-- App Store 5.1.1 / 3.1.2: legal + support links reachable inside the app.
+     The SwiftUI account tab should link the same URLs (see APPSTORE.md). -->
+<nav class="legal" aria-label="روابط قانونية ودعم">
+<a href="https://risehd.pages.dev/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a>
+<a href="https://risehd.pages.dev/terms" target="_blank" rel="noopener">الشروط والأحكام</a>
+<a href="https://risehd.pages.dev/guide" target="_blank" rel="noopener">الدعم والدليل</a>
+</nav>
 </div>
 <script src="assets/config.js"></script>
 <script src="assets/backend.js"></script>

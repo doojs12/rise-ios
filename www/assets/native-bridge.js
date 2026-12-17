@@ -91,8 +91,31 @@
     }
   }
 
+  /* App Store guideline 5.1.1(v): account deletion must be available inside the
+     app. The backend RPC `delete_my_account` already exists (the website uses it
+     in app.js). The SwiftUI account tab must expose a destructive "حذف الحساب"
+     button with a confirmation step that calls RiseNative.deleteAccount();
+     success arrives as an `accountDeleted` event plus a signed-out `account`. */
+  async function deleteAccount() {
+    if (!API || !API.signedIn()) return post('error', { message: 'سجّل دخولك أولًا عشان تحذف حسابك' });
+    try {
+      await API.rpc('delete_my_account');
+      await API.signOut();
+      cache.set(null);
+      post('account', accountState());
+      post('accountDeleted', {});
+    } catch (e) {
+      post('error', { message: e.message || 'تعذّر حذف الحساب، جرّب مرة ثانية أو تواصل مع الدعم' });
+    }
+  }
+
   window.RiseNative = {
-    analyse, process, account: syncAccount,
+    analyse, process, account: syncAccount, deleteAccount,
+    legal: {
+      privacy: 'https://risehd.pages.dev/privacy',
+      terms: 'https://risehd.pages.dev/terms',
+      support: 'https://risehd.pages.dev/guide'
+    },
     signOut: async () => { if (API) await API.signOut(); cache.set(null); post('account', accountState()); }
   };
 
