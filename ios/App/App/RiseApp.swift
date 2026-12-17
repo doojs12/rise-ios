@@ -335,6 +335,7 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             tabBar.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
         }
+        .preferredColorScheme(tab == 0 ? .dark : .light)
         .environment(\.layoutDirection, .rightToLeft)
         .dynamicTypeSize(.xSmall ... .accessibility2)
         .sheet(isPresented: $bridge.showAuth) {
@@ -410,7 +411,7 @@ struct BlueRings: View {
                             Color(red: 0.25, green: 0.5, blue: 1.0)
                         ], startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 17 - CGFloat(i) * 4)
-                    .frame(width: 212 - CGFloat(i) * 44, height: 118 - CGFloat(i) * 26)
+                    .frame(width: 196 - CGFloat(i) * 40, height: 92 - CGFloat(i) * 20)
                     .rotationEffect(.degrees(-7 + Double(i) * 6))
                     .shadow(color: riseBlue.opacity(0.5), radius: 12, y: 6)
             }
@@ -422,7 +423,7 @@ struct BlueRings: View {
                 .blur(radius: 14)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 124)
+        .frame(height: 96)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -452,7 +453,14 @@ struct MainView: View {
                 whiteSheet.offset(y: -18)
             }
         }
-        .background(Color.white)
+        .scrollContentBackground(.hidden)
+        .background {
+            VStack(spacing: 0) {
+                Color.black
+                Color.white
+            }
+            .ignoresSafeArea()
+        }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.movie, .video]) { res in
             if case .success(let url) = res { importFile(url) }
         }
