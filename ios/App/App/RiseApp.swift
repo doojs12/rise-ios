@@ -141,7 +141,16 @@ struct RecentItem: Codable, Identifiable {
 
 // MARK: - Bridge to engine.js / backend.js in a hidden WKWebView
 
-final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSchemeHandler {
+/// Registered on the configuration before WKWebView creation; forwards to Bridge.
+final class BridgeSchemeHandler: NSObject, WKURLSchemeHandler {
+    static let shared = BridgeSchemeHandler()
+    weak var bridge: Bridge?
+    func serve(_ task: WKURLSchemeTask) {
+        bridge?.serve(task)
+    }
+}
+
+final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler {
     @Published var ready = false
     @Published var account = AccountState()
     @Published var accountKnown = false   // false until the first account reply: "checking" state
@@ -170,17 +179,23 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
         let cfg = WKWebViewConfiguration()
         let ucc = WKUserContentController()
         cfg.userContentController = ucc
+        // Scheme handlers MUST be registered before the WKWebView is created,
+        // otherwise capacitor:// loads fail silently and the account check
+        // (and the whole engine bridge) never answers.
+        cfg.setURLSchemeHandler(BridgeSchemeHandler.shared, forURLScheme: "capacitor")
+        cfg.setURLSchemeHandler(BridgeSchemeHandler.shared, forURLScheme: "risefile")
         webView = WKWebView(frame: .zero, configuration: cfg)
         super.init()
         ucc.add(self, name: "rise")
-        cfg.setURLSchemeHandler(self, forURLScheme: "capacitor")
-        cfg.setURLSchemeHandler(self, forURLScheme: "risefile")
+        BridgeSchemeHandler.shared.bridge = self
         webView.isOpaque = false
         webView.backgroundColor = .black
         loadBridge()
         loadRecent()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
-            if self?.accountKnown == false { self?.accountSlow = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, !self.accountKnown else { return }
+            self.accountSlow = true
+            self.accountKnown = true   // show signed-out UI + login button, never hang
         }
     }
 
@@ -236,7 +251,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
     }
 
     // Serve bundled www/ over capacitor:// and the picked video over risefile://
-    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+    func serve(_ task: WKURLSchemeTask) {
         guard let url = task.request.url else { task.didFailWithError(URLError(.badURL)); return }
         if url.scheme == "risefile" {
             guard let f = inputURL, let data = try? Data(contentsOf: f) else {
@@ -268,7 +283,6 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandler, WKURLSch
         task.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: "utf-8"))
         task.didReceive(data); task.didFinish()
     }
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
@@ -447,21 +461,23 @@ struct RootView: View {
             riseHeroBottom.ignoresSafeArea()
             BridgeWebView(bridge: bridge).frame(width: 1, height: 1).opacity(0.01)
                 .accessibilityHidden(true)
-            Group {
-                switch tab {
-                case 1: GuideView(tab: $tab)
-                case 2: AccountView(bridge: bridge)
-                case 3: HomeView(bridge: bridge, tab: $tab)
-                default: MainView(bridge: bridge, tab: $tab)
-                }
+            // Apple's native tab bar: on iOS 26 this is the real Liquid Glass
+            // tab bar (merged floating glass, morphing selection) — no custom bar.
+            TabView(selection: $tab) {
+                MainView(bridge: bridge, tab: $tab)
+                    .tabItem { Label("تجهيز", systemImage: "wand.and.stars") }
+                    .tag(0)
+                GuideView(tab: $tab)
+                    .tabItem { Label("الدليل", systemImage: "book.fill") }
+                    .tag(1)
+                AccountView(bridge: bridge)
+                    .tabItem { Label("حسابي", systemImage: "person.crop.circle.fill") }
+                    .tag(2)
+                HomeView(bridge: bridge, tab: $tab)
+                    .tabItem { Label("نظرة عامة", systemImage: "chart.bar.fill") }
+                    .tag(3)
             }
-            .transition(.opacity)
-            .animation(.easeInOut(duration: 0.22), value: tab)
-        }
-        // The tab bar lives in the safe-area inset, so scroll content is never
-        // clipped or hidden behind it; it floats over content while scrolling.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            tabBar.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
+            .tint(riseGreen)
         }
         .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
@@ -473,6 +489,7 @@ struct RootView: View {
                 Button { bridge.showAuth = false } label: {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
                         .glassSurface(Circle())
                 }
@@ -481,65 +498,13 @@ struct RootView: View {
                 .accessibilityLabel("إغلاق تسجيل الدخول")
             }
             .environment(\.layoutDirection, .rightToLeft)
-            .onDisappear { bridge.loadBridge() }
+            .onDisappear { bridge.loadBridge(); bridge.refreshAccount() }
         }
         .alert("تنبيه", isPresented: Binding(
             get: { bridge.alertText != nil },
             set: { if !$0 { bridge.alertText = nil } })) {
             Button("تمام", role: .cancel) {}
         } message: { Text(bridge.alertText ?? "") }
-    }
-
-    var tabBar: some View {
-        let items: [(Int, String, String)] = [
-            (0, "wand.and.stars", "تجهيز"),
-            (1, "book.fill", "الدليل"),
-            (2, "person.crop.circle.fill", "حسابي"),
-            (3, "chart.bar.fill", "نظرة عامة")
-        ]
-        // One merged glass piece: a single GlassEffectContainer with one
-        // unified glass background; tabs live inside it, active tab is a
-        // blue capsule highlight within the same piece (no separate buttons).
-        return GlassGroup(spacing: 0) {
-        HStack(spacing: 0) {
-            ForEach(items, id: \.0) { item in
-                Button {
-                    haptic(); withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = item.0 }
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: item.1).font(.system(size: 19, weight: .semibold))
-                        Text(item.2).font(.caption2.weight(.semibold)).lineLimit(1)
-                    }
-                    .foregroundStyle(tab == item.0 ? Color.white : Color.white.opacity(0.65))
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background {
-                        if tab == item.0 {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(riseGreen.opacity(0.85))
-                        }
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.2)
-                .accessibilityAddTraits(tab == item.0 ? .isSelected : [])
-            }
-        }
-        .padding(6)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color(red: 0.10, green: 0.12, blue: 0.18).opacity(0.92))
-                if #available(iOS 26.0, *) {
-                    Color.clear.glassEffect(.regular,
-                                            in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                }
-            }
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-        }
-        .shadow(color: .black.opacity(0.45), radius: 18, y: 6)
-        }
     }
 }
 
@@ -769,15 +734,18 @@ struct MainView: View {
                 ProgressView().tint(riseGreen)
                 Text("جاري التحقق من حسابك…")
                     .font(.subheadline).foregroundStyle(riseMuted)
-                if bridge.accountSlow {
-                    Button("إعادة المحاولة") { bridge.loadBridge() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 14).frame(minHeight: 44)
+                Spacer(minLength: 0)
+                Button { bridge.showAuth = true } label: {
+                    Text("تسجيل الدخول").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16).frame(minHeight: 44)
                         .glassSurface(Capsule(), tint: riseGreen)
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("تسجيل الدخول")
             }
             .frame(minHeight: 44)
-            .accessibilityElement(children: .combine)
         } else if bridge.account.signedIn {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("رصيدك").font(.subheadline).foregroundStyle(riseMuted)
@@ -1349,6 +1317,65 @@ struct GlassPill: ViewModifier {
     }
 }
 
+
+// MARK: - Shared page chrome
+
+struct PageHeader: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.title2.weight(.semibold)).foregroundStyle(.white)
+                .frame(width: 54, height: 54)
+                .glassSurface(RoundedRectangle(cornerRadius: 17, style: .continuous),
+                              tint: riseGreen.opacity(0.75), interactive: false)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.largeTitle.bold())
+                Text(subtitle).font(.subheadline).foregroundStyle(riseMuted)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Prominent working sign-in card, shown whenever the user is not signed in
+/// (including while the account check is still running).
+struct SignInCard: View {
+    @ObservedObject var bridge: Bridge
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.title).foregroundStyle(riseSandLight)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("غير مسجّل").font(.title3.weight(.semibold))
+                    Text("سجّل دخولك عشان توصلك نقاطك الأسبوعية المجانية وتجهّز مقاطعك.")
+                        .font(.subheadline).foregroundStyle(riseMuted)
+                }
+                Spacer(minLength: 0)
+            }
+            Button { haptic(); bridge.showAuth = true } label: {
+                Label("تسجيل الدخول", systemImage: "person.fill.checkmark")
+                    .font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .glassSurface(Capsule(), tint: riseGreen)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("تسجيل الدخول")
+            Text("عبر Google أو رابط يوصلك على بريدك — بدون كلمة مرور.")
+                .font(.caption).foregroundStyle(riseMuted)
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .padding(16)
+        .glassSurface(RoundedRectangle(cornerRadius: 22, style: .continuous),
+                      tint: riseGreen.opacity(0.22), interactive: false)
+    }
+}
+
 // MARK: - Home (overview / stats)
 
 struct HomeView: View {
@@ -1357,18 +1384,10 @@ struct HomeView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("نظرة عامة").font(.largeTitle.bold())
-                    Text("ارفع بجودتك الأصلية، حتى 4K و120 فريم.")
-                        .font(.subheadline).foregroundStyle(riseMuted)
-                }
-                if !bridge.accountKnown {
-                    HStack(spacing: 10) {
-                        ProgressView().tint(riseGreen)
-                        Text("جاري التحقق من حسابك…").font(.subheadline).foregroundStyle(riseMuted)
-                    }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).glassCard()
-                } else if bridge.account.signedIn {
+                PageHeader(title: "نظرة عامة",
+                           subtitle: "ارفع بجودتك الأصلية، حتى 4K و120 فريم.",
+                           icon: "chart.bar.fill")
+                if bridge.account.signedIn {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                         overviewStat("النقاط المتبقية",
                                      bridge.account.credits < 0 ? "غير محدودة" : "\(bridge.account.credits)",
@@ -1378,41 +1397,85 @@ struct HomeView: View {
                         overviewStat("حجم عالجته", fmtBytes(bridge.account.bytes), "internaldrive.fill")
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("غير مسجّل").font(.headline)
-                        Text("سجّل دخولك عشان توصلك نقاطك الأسبوعية المجانية وتشوف إحصائياتك.")
-                            .font(.subheadline).foregroundStyle(riseMuted)
-                        Button { bridge.showAuth = true } label: {
-                            Text("تسجيل الدخول").fontWeight(.semibold)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }.primaryGlass()
-                    }
-                    .padding(16).glassCard()
+                    SignInCard(bridge: bridge)
                 }
-                Text("كل التجهيز يصير على جهازك، والمقطع ما ينرفع لأي سيرفر.")
+                // Quick actions
+                HStack(spacing: 10) {
+                    Button {
+                        haptic()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 0 }
+                    } label: {
+                        Label("جهّز مقطعًا", systemImage: "wand.and.stars")
+                            .fontWeight(.semibold).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .glassSurface(Capsule(), tint: riseGreen)
+                            .contentShape(Capsule())
+                    }.buttonStyle(.plain)
+                    Button {
+                        haptic()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 1 }
+                    } label: {
+                        Label("اقرأ الدليل", systemImage: "book.fill")
+                            .fontWeight(.semibold).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .glassSurface(Capsule())
+                            .contentShape(Capsule())
+                    }.buttonStyle(.plain)
+                }
+                // Recent clips summary
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("آخر مقاطعك", systemImage: "film.stack")
+                            .font(.headline)
+                        Spacer()
+                        if !bridge.recent.isEmpty {
+                            Text("\(bridge.recent.count)")
+                                .font(.caption.weight(.bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 9).padding(.vertical, 3)
+                                .glassSurface(Capsule(), tint: riseGreen, interactive: false)
+                        }
+                    }
+                    if bridge.recent.isEmpty {
+                        Text("ما جهّزت شيء بعد — أول مقطع تجهّزه بيظهر هنا وبقسم آخر المقاطع.")
+                            .font(.subheadline).foregroundStyle(riseMuted)
+                    } else {
+                        ForEach(bridge.recent.prefix(3)) { item in
+                            HStack(spacing: 12) {
+                                RecentThumb(url: bridge.recentURL(item))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name).font(.subheadline.weight(.semibold))
+                                        .lineLimit(1).truncationMode(.middle)
+                                    Text("\(fmtBytes(item.size))\(item.res.isEmpty ? "" : " · \(item.res)")")
+                                        .font(.caption).foregroundStyle(riseMuted)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            }
+                            .padding(10)
+                            .glassSurface(RoundedRectangle(cornerRadius: 16, style: .continuous),
+                                          interactive: false)
+                        }
+                    }
+                }
+                .padding(16)
+                .glassSurface(RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: false)
+                Label("كل التجهيز يصير على جهازك، والمقطع ما ينرفع لأي سيرفر.",
+                      systemImage: "lock.shield.fill")
                     .font(.footnote).foregroundStyle(riseMuted)
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 0 }
-                } label: {
-                    Label("جهّز مقطعًا", systemImage: "wand.and.stars")
-                        .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44)
-                }.primaryGlass()
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 1 }
-                } label: {
-                    Label("اقرأ الدليل", systemImage: "book.fill")
-                        .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44)
-                }.secondaryGlass()
             }
             .padding(20)
         }
+        .refreshable { bridge.refreshAccount() }
         .background(LinearGradient(colors: [Color(red:0.04,green:0.09,blue:0.22), riseHeroBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         .foregroundStyle(.primary)
     }
 
     func overviewStat(_ label: String, _ value: String, _ icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).foregroundStyle(riseGreen)
+            Image(systemName: icon).foregroundStyle(riseSandLight)
+                .frame(width: 36, height: 36)
+                .glassSurface(Circle(), tint: riseGreen.opacity(0.4), interactive: false)
             Text(value).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
             Text(label).font(.caption).foregroundStyle(riseMuted)
         }
@@ -1428,59 +1491,68 @@ struct HomeView: View {
 
 struct GuideView: View {
     @Binding var tab: Int
-    let steps: [(String, String)] = [
-        ("صدّر 60 فريم وفيه صوت", "من الكاميرا أو محررك، بصيغة H.264 أو HEVC. أي صوت ولو خفيف — طريقة الجودة العالية تحتاجه."),
-        ("اختر المقطع من الملفات", "احفظه أول: الصور ← مشاركة ← حفظ في الملفات. الاختيار من مكتبة الصور ممكن ينزّله لـ30 فريم."),
-        ("جهّزه", "ضغطة وحدة وخلال ثواني، كل شيء على جهازك."),
-        ("احفظه في الملفات", "مو في الصور — الصور تصغّر المقطع."),
-        ("ارفعه من TikTok Studio", "اختر ملف _rise من الملفات، خلّ الخصوصية «الجميع»، وانشره زي ما هو — بدون إضافة صوت أو قص داخل تيك توك، أي تعديل يرجّع الضغط.")
+    let steps: [(String, String, String)] = [
+        ("video.fill", "صدّر 60 فريم وفيه صوت", "من الكاميرا أو محررك، بصيغة H.264 أو HEVC. أي صوت ولو خفيف — طريقة الجودة العالية تحتاجه."),
+        ("folder.fill", "اختر المقطع من الملفات", "احفظه أول: الصور ← مشاركة ← حفظ في الملفات. الاختيار من مكتبة الصور ممكن ينزّله لـ30 فريم."),
+        ("wand.and.stars", "جهّزه", "ضغطة وحدة وخلال ثواني، كل شيء على جهازك."),
+        ("tray.and.arrow.down.fill", "احفظه في الملفات", "مو في الصور — الصور تصغّر المقطع."),
+        ("arrow.up.circle.fill", "ارفعه من TikTok Studio", "اختر ملف _rise من الملفات، خلّ الخصوصية «الجميع»، وانشره زي ما هو — بدون إضافة صوت أو قص داخل تيك توك، أي تعديل يرجّع الضغط.")
+    ]
+    let faqs: [(String, String)] = [
+        ("ليش لازم يكون فيه صوت؟", "التعديل يكون على نهاية الصوت، وهو اللي يخلي تيك توك يعرض ملفك الأصلي. بدون صوت نستخدم Prism 3.5 بداله."),
+        ("وش الفرق بين الوضعين؟", "جودة عالية: مدة طبيعية وهي الموصى بها. نعومة 120: تحفظ كل الفريمات بس المدة الظاهرة تكبر ×4."),
+        ("طلع مضغوط، وش أسوي؟", "تأكد: رفعت ملف _rise من الملفات عبر TikTok Studio بالمتصفح (مو التطبيق)، وما أضفت صوت ولا قصيت داخل تيك توك، وانتظر كم دقيقة بعد النشر لأن الجودة العالية تظهر تدريجيًا."),
+        ("ليش 120 فريم ما تبقى 120؟", "تيك توك يعرض بحد أقصى 60 فريمًا — وضع نعومة 120 يحفظ فريماتك كلها داخل الملف عشان الحركة تطلع أنعم بعد معالجتهم.")
     ]
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("الدليل").font(.largeTitle.bold())
-                    Text("خمس خطوات وخلصت.").font(.subheadline).foregroundStyle(riseMuted)
-                }
+            VStack(alignment: .leading, spacing: 14) {
+                PageHeader(title: "الدليل", subtitle: "خمس خطوات وخلصت.", icon: "book.fill")
                 ForEach(Array(steps.enumerated()), id: \.offset) { pair in
                     HStack(alignment: .top, spacing: 12) {
-                        Text("\(pair.offset + 1)")
-                            .font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .glassSurface(Circle(), tint: riseGreen, interactive: false)
+                        ZStack {
+                            Image(systemName: pair.element.0)
+                                .font(.headline).foregroundStyle(.white)
+                                .frame(width: 46, height: 46)
+                                .glassSurface(Circle(), tint: riseGreen.opacity(0.8), interactive: false)
+                            Text("\(pair.offset + 1)")
+                                .font(.caption2.weight(.bold)).foregroundStyle(.black)
+                                .frame(width: 18, height: 18)
+                                .background(Color.white, in: Circle())
+                                .offset(x: -16, y: -16)
+                        }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(pair.element.0).font(.headline)
-                            Text(pair.element.1).font(.subheadline).foregroundStyle(riseMuted)
+                            Text(pair.element.1).font(.headline)
+                            Text(pair.element.2).font(.subheadline).foregroundStyle(riseMuted)
                         }
                         Spacer(minLength: 0)
                     }
                     .padding(14)
-                    .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false)
+                    .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("الخطوة \(pair.offset + 1): \(pair.element.0). \(pair.element.1)")
+                    .accessibilityLabel("الخطوة \(pair.offset + 1): \(pair.element.1). \(pair.element.2)")
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("ليش لازم يكون فيه صوت؟").font(.headline)
-                    Text("التعديل يكون على نهاية الصوت، وهو اللي يخلي تيك توك يعرض ملفك الأصلي. بدون صوت نستخدم Prism 3.5 بداله.")
-                        .font(.subheadline).foregroundStyle(riseMuted)
-                    Text("وش الفرق بين الوضعين؟").font(.headline).padding(.top, 6)
-                    Text("جودة عالية: مدة طبيعية وهي الموصى بها. نعومة 120: تحفظ كل الفريمات بس المدة الظاهرة تكبر ×4.")
-                        .font(.subheadline).foregroundStyle(riseMuted)
-                    Text("طلع مضغوط، وش أسوي؟").font(.headline).padding(.top, 6)
-                    Text("تأكد: رفعت ملف _rise من الملفات عبر TikTok Studio بالمتصفح (مو التطبيق)، وما أضفت صوت ولا قصيت داخل تيك توك، وانتظر كم دقيقة بعد النشر لأن الجودة العالية تظهر تدريجيًا.")
-                        .font(.subheadline).foregroundStyle(riseMuted)
-                    Text("ليش 120 فريم ما تبقى 120؟").font(.headline).padding(.top, 6)
-                    Text("تيك توك يعرض بحد أقصى 60 فريمًا — وضع نعومة 120 يحفظ فريماتك كلها داخل الملف عشان الحركة تطلع أنعم بعد معالجتهم.")
-                        .font(.subheadline).foregroundStyle(riseMuted)
+                Label("أسئلة تتكرر", systemImage: "questionmark.circle.fill")
+                    .font(.title3.weight(.bold)).padding(.top, 6)
+                ForEach(Array(faqs.enumerated()), id: \.offset) { pair in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(pair.element.0).font(.headline)
+                        Text(pair.element.1).font(.subheadline).foregroundStyle(riseMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
                 }
-                .padding(14)
-                .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false)
                 Button {
+                    haptic()
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { tab = 0 }
                 } label: {
                     Label("ابدأ التجهيز", systemImage: "wand.and.stars")
-                        .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44)
-                }.primaryGlass()
+                        .font(.headline).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .glassSurface(Capsule(), tint: riseGreen)
+                        .contentShape(Capsule())
+                }.buttonStyle(.plain)
             }
             .padding(20)
         }
@@ -1498,15 +1570,11 @@ struct AccountView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("حسابي").font(.largeTitle.bold())
-                if !bridge.accountKnown {
-                    HStack(spacing: 10) {
-                        ProgressView().tint(riseGreen)
-                        Text("جاري التحقق من حسابك…").font(.subheadline).foregroundStyle(riseMuted)
-                    }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
-                } else if bridge.account.signedIn {
+                PageHeader(title: "حسابي",
+                           subtitle: bridge.account.signedIn ? "نقاطك وخطتك وإعداداتك."
+                                                              : "سجّل دخولك وابدأ التجهيز.",
+                           icon: "person.crop.circle.fill")
+                if bridge.account.signedIn {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
                             Group {
@@ -1550,17 +1618,7 @@ struct AccountView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }.secondaryGlass()
                 } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("غير مسجّل").font(.title3.weight(.semibold))
-                        Text("سجّل دخولك عشان توصلك نقاطك الأسبوعية المجانية وتجهّز مقاطعك.")
-                            .font(.subheadline).foregroundStyle(riseMuted)
-                        Button { bridge.showAuth = true } label: {
-                            Text("تسجيل الدخول").fontWeight(.semibold)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }.primaryGlass()
-                    }
-                    .padding(16)
-                    .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
+                    SignInCard(bridge: bridge)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     legalLink("سياسة الخصوصية", "https://risehd.pages.dev/privacy")
